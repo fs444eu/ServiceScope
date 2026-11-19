@@ -1,0 +1,21 @@
+// Material Icons (the set Flet uses), drawn from the bundled fonts by ligature name:
+// Icon { name: "settings"; } — or `outlined: true` for the *_OUTLINED variants.
+
+import "../../assets/fonts/MaterialIcons-Regular.ttf";
+import "../../assets/fonts/MaterialIconsOutlined-Regular.otf";
+import { Theme } from "theme.slint";
+
+export component Icon inherits Text {
+    in property <string> name;
+    in property <length> size: 16px;
+    in property <bool> outlined: false;
+    text: root.name;
+    font-family: root.outlined ? "Material Icons Outlined" : "Material Icons";
+    font-size: root.size;
+    width: root.size;
+    height: root.size;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    color: Theme.secondary;
+    accessible-role: none;
+}

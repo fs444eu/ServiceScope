@@ -1,0 +1,11 @@
+[package]
+name = "buildkit"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Build-script helpers: the logo as .ico / .png and the Windows version resource."
+
+[dependencies]
+resvg = { version = "0.50", default-features = false }
+embed-resource = "3"

@@ -1,0 +1,261 @@
+// Accent colour picker (color_picker.py): hue / saturation wheel, brightness strip,
+// R / G / B and HEX fields, the scheme's blue and the Windows accent colour.
+// Gestures go to Rust through PickerBridge; Rust sends back the whole view.
+
+import { Theme, T } from "theme.slint";
+import { Icon } from "icon.slint";
+import { StripSlider, TipBox } from "controls.slint";
+
+export struct PickerView {
+    color: color,
+    full: color,
+    hex: string,
+    r: string,
+    g: string,
+    b: string,
+    mark-x: float,
+    mark-y: float,
+    dim: float,
+    bright: float,
+    windows: bool,
+    has-windows: bool,
+    win-color: color,
+    blue-on: bool,
+}
+
+export global PickerBridge {
+    in-out property <PickerView> view;
+    callback pick-at(float, float);
+    callback bright(float);
+    callback rgb(string, string, string);
+    callback hex(string);
+    callback blue();
+    callback windows();
+}
+
+// Small filled field with a label on top (R / G / B / HEX).
+component LabeledField inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <int> max-length: 3;
+    in property <bool> numbers: true;
+    callback commit(string);
+    out property <string> current: root.value;
+    changed value => {
+        root.current = root.value;
+        input.text = root.value;
+    }
+    height: 48px;
+    border-radius: 4px;
+    background: Theme.fill;
+    clip: true;
+    Text {
+        x: 10px;
+        y: 6px;
+        text: root.label;
+        font-size: 11px;
+        color: input.has-focus ? Theme.accent-text : Theme.secondary;
+    }
+    input := TextInput {
+        x: 10px;
+        y: 22px;
+        width: parent.width - 20px;
+        height: 20px;
+        single-line: true;
+        text: root.value;
+        font-size: 13px;
+        color: Theme.text;
+        input-type: root.numbers ? InputType.number : InputType.text;
+        selection-background-color: Theme.accent.with-alpha(0.35);
+        edited => {
+            if self.text.character-count > root.max-length {
+                self.text = root.current;
+            } else {
+                root.current = self.text;
+            }
+        }
+        accepted => { root.commit(self.text); }
+        changed has-focus => {
+            if !self.has-focus {
+                root.commit(self.text);
+            }
+        }
+    }
+}
+
+export component AccentPicker inherits HorizontalLayout {
+    property <PickerView> v: PickerBridge.view;
+    property <length> wheel: 200px;
+    property <length> mark: 18px;
+    spacing: 24px;
+    alignment: start;
+    // ---- wheel ---------------------------------------------------------
+    Rectangle {
+        width: root.wheel;
+        height: root.wheel;
+        // Flutter's SweepGradient starts at 3 o'clock: the conic one at 12, so turn it.
+        Rectangle {
+            border-radius: root.wheel / 2;
+            transform-rotation: 90deg;
+            background: @conic-gradient(#FF0000 0deg, #FF8000 30deg, #FFFF00 60deg, #80FF00 90deg, #00FF00 120deg, #00FF80 150deg, #00FFFF 180deg, #0080FF 210deg, #0000FF 240deg, #8000FF 270deg, #FF00FF 300deg, #FF0080 330deg, #FF0000 360deg);
+        }
+        Rectangle {
+            border-radius: root.wheel / 2;
+            background: @radial-gradient(circle, #FFFFFF 0%, #FFFFFF00 100%);
+        }
+        Rectangle {
+            border-radius: root.wheel / 2;
+            background: #000000;
+            opacity: root.v.dim;
+        }
+        Rectangle {
+            x: root.v.mark-x * 1px;
+            y: root.v.mark-y * 1px;
+            width: root.mark;
+            height: root.mark;
+            border-radius: root.mark / 2;
+            border-width: 2.5px;
+            border-color: #FFFFFF;
+            background: root.v.color;
+            drop-shadow-blur: 3px;
+            drop-shadow-color: #00000099;
+        }
+        TouchArea {
+            mouse-cursor: crosshair;
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                    PickerBridge.pick-at(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+            }
+            moved => {
+                if self.pressed {
+                    PickerBridge.pick-at(self.mouse-x / 1px, self.mouse-y / 1px);
+                }
+            }
+        }
+    }
+    // ---- controls --------------------------------------------------------
+    VerticalLayout {
+        width: 300px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            spacing: 14px;
+            Rectangle {
+                width: 56px;
+                height: 56px;
+                border-radius: 10px;
+                background: root.v.color;
+                border-width: 1px;
+                border-color: Theme.text.with-alpha(0.12);
+            }
+            VerticalLayout {
+                spacing: 2px;
+                alignment: center;
+                Text {
+                    text: T.s("Accent colour");
+                    font-size: 13px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: root.v.windows ? T.s("Windows accent") + " · " + root.v.hex : root.v.hex;
+                    font-size: 12px;
+                    color: Theme.secondary;
+                }
+            }
+        }
+        Text {
+            text: T.s("Brightness");
+            font-size: 12px;
+            color: Theme.secondary;
+        }
+        StripSlider {
+            value: root.v.bright;
+            strip: @linear-gradient(90deg, #000000 0%, root.v.full 100%);
+            thumb: root.v.color;
+            moved(x) => { PickerBridge.bright(x); }
+            released(x) => { PickerBridge.bright(x); }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            r := LabeledField {
+                width: 64px;
+                label: "R";
+                value: root.v.r;
+                commit(t) => { PickerBridge.rgb(t, g.current, b.current); }
+            }
+            g := LabeledField {
+                width: 64px;
+                label: "G";
+                value: root.v.g;
+                commit(t) => { PickerBridge.rgb(r.current, t, b.current); }
+            }
+            b := LabeledField {
+                width: 64px;
+                label: "B";
+                value: root.v.b;
+                commit(t) => { PickerBridge.rgb(r.current, g.current, t); }
+            }
+            LabeledField {
+                // the rest of the 300 px column (3 × 64 px + 3 × 8 px gaps)
+                width: 84px;
+                label: "HEX";
+                value: root.v.hex;
+                max-length: 7;
+                numbers: false;
+                commit(t) => { PickerBridge.hex(t); }
+            }
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 14px;
+                background: #4CC2FF;
+                border-width: root.v.blue-on ? 2.5px : 1px;
+                border-color: root.v.blue-on ? Theme.text : Theme.text.with-alpha(0.15);
+                TouchArea {
+                    clicked => { PickerBridge.blue(); }
+                }
+                Tooltip {
+                    TipBox { text: T.s("Blue"); }
+                }
+            }
+            if root.v.has-windows: Rectangle {
+                height: 28px;
+                border-radius: 14px;
+                background: root.v.windows ? Theme.accent.with-alpha(0.16) : Theme.fill;
+                border-width: 1px;
+                border-color: root.v.windows ? Theme.accent : transparent;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 12px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        y: 4px;
+                        border-radius: 10px;
+                        background: root.v.win-color;
+                    }
+                    Text {
+                        text: T.s("Windows accent");
+                        font-size: 13px;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    clicked => { PickerBridge.windows(); }
+                }
+                Tooltip {
+                    TipBox { text: T.s("Follow the Windows accent colour"); }
+                }
+            }
+        }
+    }
+}
