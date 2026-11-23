@@ -1,0 +1,35 @@
+[package]
+name = "setup"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "The installers of SpecScope, ServiceScope and NLightin (setup.exe of each installer folder)"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "SpecScopeSetup"
+path = "src/bin/specscope.rs"
+
+[[bin]]
+name = "ServiceScopeSetup"
+path = "src/bin/servicescope.rs"
+
+[[bin]]
+name = "NLightinSetup"
+path = "src/bin/nlightin.rs"
+
+[dependencies]
+scope-common.workspace = true
+slint.workspace = true
+serde_json.workspace = true
+winreg.workspace = true
+windows-sys.workspace = true
+sha2.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+buildkit.workspace = true
+sha2.workspace = true

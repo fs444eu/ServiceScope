@@ -171,6 +171,13 @@ pub fn custom_palette(color: &str, set: Neutrals) -> Palette {
 }
 
 /// The Windows accent colour (Settings → Personalisation → Colours) as #RRGGBB, or None.
+#[cfg(not(windows))]
+pub fn windows_accent() -> Option<String> {
+    None
+}
+
+/// The Windows accent colour (Settings → Personalisation → Colours) as #RRGGBB, or None.
+#[cfg(windows)]
 pub fn windows_accent() -> Option<String> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
@@ -291,7 +298,31 @@ macro_rules! apply_theme_colors {
     }};
 }
 
+/// True when the desktop prefers dark apps (GNOME / GTK colour scheme, or a "-dark"
+/// GTK theme). Without a desktop setting: dark.
+#[cfg(not(windows))]
+pub fn system_dark() -> bool {
+    let get = |key: &str| {
+        std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", key])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().trim_matches('\'').to_lowercase())
+    };
+    match get("color-scheme").as_deref() {
+        Some("prefer-dark") => return true,
+        Some("prefer-light") => return false,
+        _ => {}
+    }
+    if let Some(theme) = std::env::var("GTK_THEME").ok().or_else(|| get("gtk-theme")) {
+        return theme.to_lowercase().contains("dark");
+    }
+    true
+}
+
 /// True when Windows apps use the dark theme (Settings → Personalisation → Colours).
+#[cfg(windows)]
 pub fn system_dark() -> bool {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;

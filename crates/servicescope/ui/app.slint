@@ -1,0 +1,1192 @@
+// ServiceScope window (service_scope.py): ColorOS-style grey canvas, grouped cards,
+// collapsing large title, bottom sheets, toasts.
+//
+// All state lives in Rust (src/main.rs); this file only draws the `Ui` global and
+// reports gestures back. Every label is looked up by id: T.s("q_stop_title").
+
+import { ScrollView, Palette } from "std-widgets.slint";
+import { Theme, Motion, T } from "@scope/theme.slint";
+import { Icon } from "@scope/icon.slint";
+import { TipBox, Btn, TextBtn, ToolButton, Field, Segmented, LinearProgress, Swatch, Toast, ScopeDialog, DlgAction, Toggle } from "@scope/controls.slint";
+import { AccentPicker, PickerBridge, PickerView } from "@scope/picker.slint";
+
+export { Theme, T, PickerBridge, PickerView, DlgAction, Palette }
+
+// One service in the list.
+export struct SvcRow {
+    display: string,
+    summary: string,
+    path: string,
+    status: string,
+    running: bool,
+    // 3 system, 2 service accounts, 1 user / other
+    risk: int,
+}
+
+// One privilege tier of the overview bar and legend.
+export struct Tier {
+    key: string,
+    label: string,
+    n: int,
+    risk: int,
+}
+
+export struct InfoRow {
+    key: string,
+    value: string,
+    mono: bool,
+}
+
+// A button in a bottom sheet: tone 0 accent, 1 red.
+export struct SheetBtn {
+    text: string,
+    tone: int,
+}
+
+export global Ui {
+    // ---- screen
+    in property <string> screen: "app";       // oobe | app
+    in property <int> oobe-step;
+    in property <string> step-text;
+    in property <string> hello;
+    in property <string> machine;
+    in property <bool> admin: true;
+    in property <bool> busy;
+    in property <string> footer;
+    // ---- overview
+    in property <bool> loaded;
+    in property <int> total;
+    in property <string> total-word;
+    in property <string> running-text;
+    in property <[Tier]> tiers;
+    // ---- filters + list
+    in property <string> status-filter: "all";
+    in property <string> account-filter: "all";
+    in-out property <string> query;
+    in property <bool> list-open: true;
+    in property <string> count;
+    in property <[SvcRow]> rows;
+    in property <string> empty;               // "" | loading | none | nothing
+    // ---- bottom sheet
+    in property <string> sheet;               // "" | service | settings | about
+    in property <bool> sheet-up;
+    in property <string> sheet-title;
+    in property <string> sheet-sub;
+    in property <int> sheet-risk;
+    in property <[InfoRow]> info;
+    in property <[SheetBtn]> buttons;
+    // ---- confirm dialog
+    in property <bool> confirm-open;
+    in property <string> confirm-title;
+    in property <string> confirm-text;
+    in property <string> confirm-yes-text;
+    in property <bool> confirm-danger;
+    // ---- settings
+    in property <int> set-mode;
+    in property <int> set-accent;
+    in property <bool> set-color;
+    in property <color> set-swatch;
+    in property <bool> set-can-reset;
+    in property <int> set-lang;
+    in property <bool> set-notif;
+    in property <bool> picker-open;
+    // ---- toast
+    in property <string> toast-text;
+    in property <bool> toast-ok: true;
+    in property <bool> toast-shown;
+
+    callback reload();
+    callback pick-file();
+    callback open-settings();
+    callback open-about();
+    callback filter-status(string);
+    callback filter-account(string);
+    callback search-edited(string);
+    callback clear-filters();
+    callback toggle-list();
+    callback row-clicked(int);
+    callback sheet-close();
+    callback sheet-button(int);
+    callback confirm-yes();
+    callback confirm-cancel();
+    callback set-mode-picked(int);
+    callback set-accent-picked(int);
+    callback set-lang-picked(int);
+    callback set-notif-toggled(bool);
+    callback set-change();
+    callback set-reset();
+    callback picker-apply();
+    callback picker-cancel();
+    callback oobe-go(int);
+    callback oobe-finish();
+    callback key(KeyEvent) -> bool;
+}
+
+// ---------------------------------------------------------------------------
+//  Small pieces
+// ---------------------------------------------------------------------------
+global Look {
+    out property <length> side: 20px;
+    out property <length> card-r: 20px;
+    public pure function tone(risk: int) -> color {
+        return risk == 3 ? Theme.red : (risk == 2 ? Theme.orange : Theme.accent-text);
+    }
+    public pure function bar(risk: int) -> color {
+        return risk == 3 ? Theme.bar-system : (risk == 2 ? Theme.bar-service : Theme.bar-user);
+    }
+}
+
+component Logo inherits Image {
+    in property <length> size: 26px;
+    source: @image-url("../../../assets/logos/servicescope.svg");
+    width: root.size;
+    height: root.size;
+    image-fit: contain;
+}
+
+// Rounded square with a tinted background and an icon (ColorOS list leading).
+component Squircle inherits Rectangle {
+    in property <string> icon;
+    in property <bool> outlined;
+    in property <color> tone;
+    in property <length> size: 40px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.3;
+    background: root.tone.with-alpha(0.14);
+    Icon {
+        name: root.icon;
+        outlined: root.outlined;
+        size: root.size * 0.55;
+        color: root.tone;
+    }
+}
+
+// Rounded pill button: filled (accent) or tonal (text in `tint`).
+component Pill inherits Rectangle {
+    in property <string> text;
+    in property <bool> filled;
+    in property <color> tint: Theme.accent-text;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 44px;
+    min-width: 120px;
+    border-radius: 22px;
+    background: root.filled ? (ta.pressed ? Theme.accent.darker(0.15) : (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)) : (ta.pressed ? Theme.hover : (ta.has-hover ? Theme.hover : Theme.fill));
+    opacity: root.enabled ? 1 : 0.38;
+    animate background { duration: Motion.fast; }
+    Text {
+        text: root.text;
+        font-size: 15px;
+        font-weight: 600;
+        color: root.filled ? Theme.on-accent : root.tint;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Round filter chip.
+component PillChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    height: 34px;
+    border-radius: 17px;
+    background: root.on ? Theme.accent.with-alpha(0.14) : (ta.has-hover ? Theme.hover : Theme.fill);
+    animate background { duration: Motion.fast; }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        Text {
+            text: root.text;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.on ? Theme.accent-text : Theme.text;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// App bar icon button with a tooltip.
+component BarButton inherits ToolButton {
+    size: 40px;
+    radius: 20px;
+    icon-size: 22px;
+}
+
+// Key / value rows on the sheet's inner card.
+component InfoRows inherits Rectangle {
+    in property <[InfoRow]> rows;
+    background: Theme.bg;
+    border-radius: 16px;
+    VerticalLayout {
+        for r[i] in root.rows: VerticalLayout {
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                padding-top: 13px;
+                padding-bottom: 13px;
+                spacing: 16px;
+                Text {
+                    text: r.key;
+                    width: 130px;
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+                TextInput {
+                    text: r.value;
+                    read-only: true;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                    horizontal-alignment: right;
+                    font-size: r.mono ? 13px : 15px;
+                    font-family: r.mono ? Theme.mono : "";
+                    color: Theme.secondary;
+                    selection-background-color: Theme.accent.with-alpha(0.35);
+                }
+            }
+            if i < root.rows.length - 1: Rectangle {
+                height: 1px;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    Rectangle {
+                        background: Theme.divider;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One preference: title, control, optional subtitle.
+component PrefRow inherits VerticalLayout {
+    in property <string> title;
+    in property <string> sub;
+    padding-left: 16px;
+    padding-right: 16px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+    spacing: 10px;
+    Text {
+        text: root.title;
+        font-size: 15px;
+        font-weight: 600;
+        color: Theme.text;
+    }
+    @children
+    if root.sub != "": Text {
+        text: root.sub;
+        font-size: 13px;
+        color: Theme.secondary;
+        wrap: word-wrap;
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    HorizontalLayout {
+        padding-left: 16px;
+        Rectangle {
+            background: Theme.divider;
+        }
+    }
+}
+
+// Theme, accent, language and notifications (settings sheet and OOBE).
+component Preferences inherits Rectangle {
+    background: Theme.bg;
+    border-radius: 16px;
+    VerticalLayout {
+        PrefRow {
+            title: T.s("theme");
+            Segmented {
+                options: [T.s("mode_system"), T.s("mode_dark"), T.s("mode_light")];
+                current: Ui.set-mode;
+                picked(i) => { Ui.set-mode-picked(i); }
+            }
+        }
+        Divider { }
+        PrefRow {
+            title: T.s("accent");
+            Segmented {
+                options: [T.s("accent_color"), T.s("accent_mono")];
+                current: Ui.set-accent;
+                picked(i) => { Ui.set-accent-picked(i); }
+            }
+            if Ui.set-color: HorizontalLayout {
+                spacing: 8px;
+                Swatch {
+                    tint: Ui.set-swatch;
+                    y: (parent.height - 16px) / 2;
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+                TextBtn {
+                    text: T.s("accent_change");
+                    clicked => { Ui.set-change(); }
+                }
+                TextBtn {
+                    text: T.s("accent_reset");
+                    enabled: Ui.set-can-reset;
+                    clicked => { Ui.set-reset(); }
+                }
+            }
+        }
+        Divider { }
+        PrefRow {
+            title: T.s("language");
+            Segmented {
+                options: [T.s("lang_auto"), "Русский", "Українська", "Español", "中文", "English"];
+                current: Ui.set-lang;
+                picked(i) => { Ui.set-lang-picked(i); }
+            }
+        }
+        Divider { }
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 14px;
+            padding-bottom: 14px;
+            spacing: 16px;
+            VerticalLayout {
+                spacing: 4px;
+                horizontal-stretch: 1;
+                Text {
+                    text: T.s("notifications");
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Text {
+                    text: T.s("notifications_sub");
+                    font-size: 13px;
+                    color: Theme.secondary;
+                    wrap: word-wrap;
+                }
+            }
+            Toggle {
+                checked: Ui.set-notif;
+                y: (parent.height - self.height) / 2;
+                toggled(v) => { Ui.set-notif-toggled(v); }
+            }
+        }
+    }
+}
+
+// Bottom sheet: dims the window, slides up from the bottom (max 620 wide).
+component Sheet inherits Rectangle {
+    in property <bool> up;
+    callback close();
+    background: #000000.with-alpha(root.up ? 0.45 : 0);
+    animate background { duration: Motion.base; }
+    TouchArea {
+        clicked => { root.close(); }
+    }
+    card := Rectangle {
+        property <length> h: min(body.preferred-height + 28px, root.height - 40px);
+        width: min(620px, root.width);
+        height: self.h + 28px;
+        x: (root.width - self.width) / 2;
+        y: root.up ? root.height - self.h : root.height + 28px;
+        animate y { duration: Motion.base; easing: cubic-bezier(0.2, 0, 0, 1); }
+        background: Theme.card;
+        border-radius: 28px;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000055;
+        TouchArea { }
+        // drag handle
+        Rectangle {
+            y: 10px;
+            width: 32px;
+            height: 4px;
+            border-radius: 2px;
+            background: Theme.tertiary.with-alpha(0.6);
+        }
+        Flickable {
+            y: 28px;
+            height: card.h - 28px;
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                width: card.width;
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-bottom: 24px;
+                spacing: 16px;
+                @children
+            }
+        }
+    }
+}
+
+// Empty / loading card in the list.
+component EmptyState inherits Rectangle {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> sub;
+    in property <string> action;
+    callback action-clicked();
+    background: Theme.card;
+    border-radius: Look.card-r;
+    VerticalLayout {
+        padding-top: 48px;
+        padding-bottom: 48px;
+        padding-left: 20px;
+        padding-right: 20px;
+        spacing: 8px;
+        alignment: center;
+        Icon {
+            name: root.icon;
+            size: 44px;
+            color: Theme.tertiary;
+            x: (parent.width - self.width) / 2;
+        }
+        Text {
+            text: root.title;
+            font-size: 16px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.sub;
+            font-size: 14px;
+            color: Theme.secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.action != "": HorizontalLayout {
+            alignment: center;
+            TextBtn {
+                text: root.action;
+                clicked => { root.action-clicked(); }
+            }
+        }
+    }
+}
+
+// One service row: grouped card, rounded at the ends of the group.
+component ServiceRowView inherits Rectangle {
+    in property <SvcRow> s;
+    in property <bool> first;
+    in property <bool> last;
+    callback clicked();
+    background: ta.pressed ? Theme.fill : (ta.has-hover ? Theme.hover : Theme.card);
+    border-top-left-radius: root.first ? Look.card-r : 0;
+    border-top-right-radius: root.first ? Look.card-r : 0;
+    border-bottom-left-radius: root.last ? Look.card-r : 0;
+    border-bottom-right-radius: root.last ? Look.card-r : 0;
+    height: 74px;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 14px;
+        Squircle {
+            icon: root.s.risk == 3 ? "shield" : "settings";
+            outlined: root.s.risk != 3;
+            tone: Look.tone(root.s.risk);
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            alignment: center;
+            Text {
+                text: root.s.display;
+                font-size: 15px;
+                font-weight: 500;
+                color: Theme.text;
+                overflow: elide;
+            }
+            Text {
+                text: root.s.summary;
+                font-size: 13px;
+                color: Theme.secondary;
+                overflow: elide;
+            }
+            Text {
+                text: root.s.path;
+                font-size: 12px;
+                font-family: Theme.mono;
+                color: Theme.tertiary;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.s.status;
+            font-size: 13px;
+            color: root.s.running ? Theme.green : Theme.tertiary;
+            vertical-alignment: center;
+        }
+        Icon {
+            name: "chevron_right";
+            size: 20px;
+            color: Theme.tertiary;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    if !root.last: Rectangle {
+        x: 70px;
+        y: parent.height - 1px;
+        width: parent.width - 70px;
+        height: 1px;
+        background: Theme.divider;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// ---------------------------------------------------------------------------
+//  Screens
+// ---------------------------------------------------------------------------
+component Oobe inherits Rectangle {
+    background: Theme.bg;
+    // step 0: greeting
+    if Ui.oobe-step == 0: VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+        padding: 24px;
+        HorizontalLayout {
+            alignment: center;
+            Logo {
+                size: 76px;
+            }
+        }
+        Text {
+            text: Ui.hello;
+            font-size: 34px;
+            font-weight: 700;
+            color: Theme.text;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: T.s("o_welcome_sub");
+            font-size: 16px;
+            color: Theme.secondary;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            height: 12px;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Pill {
+                text: T.s("o_start");
+                filled: true;
+                width: 220px;
+                clicked => { Ui.oobe-go(1); }
+            }
+        }
+    }
+    // step 1: preferences
+    if Ui.oobe-step == 1: HorizontalLayout {
+        alignment: center;
+        padding-top: 28px;
+        padding-bottom: 28px;
+        VerticalLayout {
+            width: min(620px, root.width - 48px);
+            spacing: 0px;
+            VerticalLayout {
+                spacing: 10px;
+                Rectangle {
+                    height: 4px;
+                    border-radius: 2px;
+                    background: Theme.accent;
+                }
+                Text {
+                    text: Ui.step-text;
+                    font-size: 13px;
+                    color: Theme.secondary;
+                }
+            }
+            Rectangle {
+                height: 24px;
+            }
+            Flickable {
+                vertical-stretch: 1;
+                content-height: prefs.preferred-height;
+                prefs := VerticalLayout {
+                    width: parent.width;
+                    spacing: 18px;
+                    VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: T.s("o_prefs_title");
+                            font-size: 26px;
+                            font-weight: 700;
+                            color: Theme.text;
+                        }
+                        Text {
+                            text: T.s("o_prefs_sub");
+                            font-size: 15px;
+                            color: Theme.secondary;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Preferences {
+                        background: Theme.card;
+                    }
+                }
+            }
+            Rectangle {
+                height: 16px;
+            }
+            HorizontalLayout {
+                spacing: 12px;
+                Pill {
+                    text: T.s("o_back");
+                    horizontal-stretch: 1;
+                    clicked => { Ui.oobe-go(0); }
+                }
+                Pill {
+                    text: T.s("o_finish");
+                    filled: true;
+                    horizontal-stretch: 1;
+                    clicked => { Ui.oobe-finish(); }
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "ServiceScope";
+    icon: @image-url("../../../assets/logos/servicescope.svg");
+    preferred-width: 1040px;
+    preferred-height: 860px;
+    min-width: 760px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-size: 14px;
+    forward-focus: keys;
+
+    public function focus-search() {
+        search.grab-focus();
+        search.select-all();
+    }
+    public function focus-keys() {
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if Ui.key(event) {
+                return accept;
+            }
+            return reject;
+        }
+
+        // ---- main screen ---------------------------------------------------------
+        app := VerticalLayout {
+            visible: Ui.screen == "app";
+            spacing: 0px;
+            // app bar
+            Rectangle {
+                height: 52px;
+                background: Theme.bg;
+                HorizontalLayout {
+                    padding-left: Look.side + 4px;
+                    padding-right: Look.side - 8px;
+                    padding-top: 6px;
+                    padding-bottom: 2px;
+                    spacing: 4px;
+                    Logo {
+                        y: (parent.height - self.height) / 2;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: "  ServiceScope";
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        opacity: scroll.content-y < -56px ? 1 : 0;
+                        animate opacity { duration: Motion.fast; }
+                    }
+                    BarButton {
+                        icon: "refresh";
+                        tip: T.s("tt_refresh");
+                        enabled: !Ui.busy;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Ui.reload(); }
+                    }
+                    BarButton {
+                        icon: "delete_outline";
+                        tip: T.s("tt_delete_file");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Ui.pick-file(); }
+                    }
+                    BarButton {
+                        icon: "settings";
+                        outlined: true;
+                        tip: T.s("tt_settings");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Ui.open-settings(); }
+                    }
+                    BarButton {
+                        icon: "info_outline";
+                        tip: T.s("tt_about");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { Ui.open-about(); }
+                    }
+                }
+            }
+            Rectangle {
+                height: 2px;
+                if Ui.busy: LinearProgress {
+                    track: transparent;
+                }
+            }
+            scroll := ScrollView {
+                vertical-stretch: 1;
+                HorizontalLayout {
+                    alignment: center;
+                    VerticalLayout {
+                        width: min(980px, root.width);
+                        padding-left: Look.side;
+                        padding-right: Look.side;
+                        padding-bottom: 12px;
+                        spacing: 14px;
+                        // title
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 2px;
+                            Text {
+                                text: Ui.hello;
+                                font-size: 32px;
+                                font-weight: 700;
+                                color: Theme.text;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: Ui.machine;
+                                font-size: 14px;
+                                color: Theme.secondary;
+                            }
+                        }
+                        // overview: big number, segmented bar, tappable legend
+                        Rectangle {
+                            background: Theme.card;
+                            border-radius: Look.card-r;
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 14px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: Ui.total;
+                                        font-size: 34px;
+                                        font-weight: 700;
+                                        color: Theme.text;
+                                    }
+                                    VerticalLayout {
+                                        alignment: end;
+                                        padding-bottom: 6px;
+                                        Text {
+                                            text: Ui.total-word;
+                                            font-size: 15px;
+                                            color: Theme.secondary;
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                    VerticalLayout {
+                                        alignment: end;
+                                        padding-bottom: 6px;
+                                        Text {
+                                            text: Ui.running-text;
+                                            font-size: 14px;
+                                            color: Theme.secondary;
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    height: 10px;
+                                    border-radius: 5px;
+                                    clip: true;
+                                    background: Ui.total == 0 ? Theme.fill : transparent;
+                                    HorizontalLayout {
+                                        spacing: 2px;
+                                        for t in Ui.tiers: Rectangle {
+                                            min-width: 0px;
+                                            horizontal-stretch: t.n;
+                                            max-width: t.n > 0 ? 100000px : 0px;
+                                            background: Look.bar(t.risk);
+                                        }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: start;
+                                    for t in Ui.tiers: Rectangle {
+                                        property <bool> selected: Ui.account-filter == t.key;
+                                        height: 30px;
+                                        border-radius: 12px;
+                                        background: self.selected ? Theme.fill : (lta.has-hover ? Theme.hover : transparent);
+                                        HorizontalLayout {
+                                            padding-left: 10px;
+                                            padding-right: 10px;
+                                            spacing: 8px;
+                                            Rectangle {
+                                                width: 8px;
+                                                height: 8px;
+                                                y: (parent.height - 8px) / 2;
+                                                border-radius: 4px;
+                                                background: Look.bar(t.risk);
+                                            }
+                                            Text {
+                                                text: t.label;
+                                                font-size: 13px;
+                                                color: Theme.secondary;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: t.n;
+                                                font-size: 13px;
+                                                font-weight: 600;
+                                                color: Theme.text;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                        lta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => { Ui.filter-account(t.key); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // limited mode
+                        if !Ui.admin: Rectangle {
+                            background: Theme.card;
+                            border-radius: Look.card-r;
+                            HorizontalLayout {
+                                padding-left: 16px;
+                                padding-right: 16px;
+                                padding-top: 14px;
+                                padding-bottom: 14px;
+                                spacing: 14px;
+                                Squircle {
+                                    icon: "admin_panel_settings";
+                                    outlined: true;
+                                    tone: Theme.orange;
+                                    size: 36px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: T.s("limited_title");
+                                        font-size: 15px;
+                                        font-weight: 600;
+                                        color: Theme.text;
+                                    }
+                                    Text {
+                                        text: T.s("limited_body");
+                                        font-size: 13px;
+                                        color: Theme.secondary;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                        // search
+                        search := Field {
+                            height: 44px;
+                            radius: 22px;
+                            pad-h: 16px;
+                            font-size: 15px;
+                            prefix-icon: "search";
+                            hint: T.s("search_hint");
+                            text <=> Ui.query;
+                            edited(t) => { Ui.search-edited(t); }
+                        }
+                        // filters
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            PillChip {
+                                text: T.s("chip_all");
+                                on: Ui.status-filter == "all";
+                                clicked => { Ui.filter-status("all"); }
+                            }
+                            PillChip {
+                                text: T.s("chip_running");
+                                on: Ui.status-filter == "running";
+                                clicked => { Ui.filter-status("running"); }
+                            }
+                            PillChip {
+                                text: T.s("chip_stopped");
+                                on: Ui.status-filter == "stopped";
+                                clicked => { Ui.filter-status("stopped"); }
+                            }
+                            Rectangle {
+                                width: 9px;
+                                Rectangle {
+                                    width: 1px;
+                                    height: 20px;
+                                    background: Theme.divider;
+                                }
+                            }
+                            PillChip {
+                                text: T.s("chip_system");
+                                on: Ui.account-filter == "system";
+                                clicked => { Ui.filter-account("system"); }
+                            }
+                            PillChip {
+                                text: T.s("chip_service");
+                                on: Ui.account-filter == "service";
+                                clicked => { Ui.filter-account("service"); }
+                            }
+                            PillChip {
+                                text: T.s("chip_user");
+                                on: Ui.account-filter == "user";
+                                clicked => { Ui.filter-account("user"); }
+                            }
+                        }
+                        // list header (collapses the list)
+                        Rectangle {
+                            height: 32px;
+                            border-radius: 12px;
+                            background: hta.has-hover ? Theme.text.with-alpha(0.04) : transparent;
+                            HorizontalLayout {
+                                padding-left: 8px;
+                                padding-right: 6px;
+                                spacing: 6px;
+                                Text {
+                                    text: T.s("services_title");
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    color: Theme.secondary;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    text: Ui.count;
+                                    font-size: 13px;
+                                    color: Theme.tertiary;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+                                Icon {
+                                    name: "expand_more";
+                                    size: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                    transform-rotation: Ui.list-open ? 0deg : -90deg;
+                                    animate transform-rotation { duration: Motion.base; easing: cubic-bezier(0.2, 0, 0, 1); }
+                                }
+                            }
+                            hta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { Ui.toggle-list(); }
+                            }
+                        }
+                        // list
+                        if Ui.list-open && Ui.empty != "": EmptyState {
+                            icon: Ui.empty == "loading" ? "hourglass_empty" : (Ui.empty == "none" ? "error_outline" : "search_off");
+                            title: T.s(Ui.empty);
+                            sub: T.s(Ui.empty + "_sub");
+                            action: Ui.empty == "nothing" ? T.s("clear_filters") : "";
+                            action-clicked => { Ui.clear-filters(); }
+                        }
+                        if Ui.list-open && Ui.empty == "": VerticalLayout {
+                            spacing: 0px;
+                            for s[i] in Ui.rows: ServiceRowView {
+                                s: s;
+                                first: i == 0;
+                                last: i == Ui.rows.length - 1;
+                                clicked => { Ui.row-clicked(i); }
+                            }
+                        }
+                        Text {
+                            text: Ui.footer;
+                            font-size: 12px;
+                            color: Theme.tertiary;
+                            horizontal-alignment: center;
+                            height: 56px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- first run -------------------------------------------------------
+        if Ui.screen == "oobe": Oobe { }
+    }
+
+    // ---- bottom sheets ---------------------------------------------------------
+    if Ui.sheet == "service": Sheet {
+        up: Ui.sheet-up;
+        close => { Ui.sheet-close(); }
+        HorizontalLayout {
+            spacing: 14px;
+            Squircle {
+                icon: Ui.sheet-risk == 3 ? "shield" : "settings";
+                outlined: Ui.sheet-risk != 3;
+                tone: Look.tone(Ui.sheet-risk);
+                size: 52px;
+                y: (parent.height - self.height) / 2;
+            }
+            VerticalLayout {
+                spacing: 2px;
+                horizontal-stretch: 1;
+                alignment: center;
+                Text {
+                    text: Ui.sheet-title;
+                    font-size: 19px;
+                    font-weight: 700;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+                TextInput {
+                    text: Ui.sheet-sub;
+                    read-only: true;
+                    font-size: 13px;
+                    font-family: Theme.mono;
+                    color: Theme.secondary;
+                    selection-background-color: Theme.accent.with-alpha(0.35);
+                }
+            }
+        }
+        InfoRows {
+            rows: Ui.info;
+        }
+        VerticalLayout {
+            spacing: 10px;
+            for b[i] in Ui.buttons: Pill {
+                text: b.text;
+                tint: b.tone == 1 ? Theme.red : Theme.accent-text;
+                clicked => { Ui.sheet-button(i); }
+            }
+        }
+    }
+    if Ui.sheet == "settings": Sheet {
+        up: Ui.sheet-up;
+        close => { Ui.sheet-close(); }
+        Text {
+            text: T.s("settings");
+            font-size: 19px;
+            font-weight: 700;
+            color: Theme.text;
+        }
+        Preferences { }
+    }
+    if Ui.sheet == "about": Sheet {
+        up: Ui.sheet-up;
+        close => { Ui.sheet-close(); }
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: center;
+                Logo {
+                    size: 64px;
+                }
+            }
+            Rectangle {
+                height: 4px;
+            }
+            Text {
+                text: "ServiceScope";
+                font-size: 20px;
+                font-weight: 700;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: Ui.sheet-sub;
+                font-size: 13px;
+                color: Theme.secondary;
+                horizontal-alignment: center;
+            }
+        }
+        InfoRows {
+            rows: Ui.info;
+        }
+    }
+
+    // ---- confirm ---------------------------------------------------------------
+    if Ui.confirm-open: ScopeDialog {
+        title: Ui.confirm-title;
+        content-width: 440px;
+        actions: [
+            { text: T.s("cancel"), primary: false, danger: false, enabled: true },
+            { text: Ui.confirm-yes-text, primary: !Ui.confirm-danger, danger: Ui.confirm-danger, enabled: true },
+        ];
+        action(i) => {
+            if i == 1 {
+                Ui.confirm-yes();
+            } else {
+                Ui.confirm-cancel();
+            }
+        }
+        Text {
+            text: Ui.confirm-text;
+            font-size: 14px;
+            color: Theme.secondary;
+            wrap: word-wrap;
+        }
+    }
+
+    // ---- accent picker ---------------------------------------------------------
+    if Ui.picker-open: ScopeDialog {
+        title: T.s("cp_title");
+        icon: "palette";
+        icon-outlined: true;
+        content-width: 524px;
+        actions: [
+            { text: T.s("cancel"), primary: false, danger: false, enabled: true },
+            { text: T.s("cp_apply"), primary: true, danger: false, enabled: true },
+        ];
+        action(i) => {
+            if i == 1 {
+                Ui.picker-apply();
+            } else {
+                Ui.picker-cancel();
+            }
+        }
+        VerticalLayout {
+            spacing: 14px;
+            AccentPicker { }
+            Text {
+                text: T.s("cp_note");
+                font-size: 12px;
+                color: Theme.secondary;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    // ---- toast -----------------------------------------------------------------
+    Toast {
+        area-w: root.width;
+        area-h: root.height;
+        radius: 22px;
+        centered: true;
+        font-size: 14px;
+        text: Ui.toast-text;
+        ok: Ui.toast-ok;
+        shown: Ui.toast-shown;
+    }
+}

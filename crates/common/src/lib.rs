@@ -1,16 +1,37 @@
-//! Code shared by SpecScope, ServiceScope, NLightin and their installer.
+//! Code shared by SpecScope, ServiceScope, NLightin and their installer (Windows and Linux).
 
 pub mod i18n;
 pub mod palette;
 pub mod picker;
+#[cfg(windows)]
+pub mod services;
+#[cfg(not(windows))]
+#[path = "services_linux.rs"]
 pub mod services;
 pub mod settings;
+#[cfg(windows)]
+pub mod win;
+/// The Linux counterparts of the Windows helpers the apps use (same names).
+#[cfg(not(windows))]
+#[path = "unix.rs"]
 pub mod win;
 
 use std::time::Duration;
 
+/// True when the desktop turned animations off (GNOME "enable-animations"): every
+/// animation is then instant.
+#[cfg(not(windows))]
+pub fn reduced_motion() -> bool {
+    std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "enable-animations"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "false")
+        .unwrap_or(false)
+}
+
 /// True when Windows "Animation effects" (SPI_GETCLIENTAREAANIMATION) is off:
 /// every animation is then instant.
+#[cfg(windows)]
 pub fn reduced_motion() -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::SystemParametersInfoW;
     let mut enabled: i32 = 1;

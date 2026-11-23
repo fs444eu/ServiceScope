@@ -1,0 +1,28 @@
+﻿ServiceScope 0.1.0
+
+RU  Установка: запустите setup.exe и нажмите «Установить».
+    Программа будет установлена в C:\Program Files\ServiceScope,
+    ярлыки появятся в меню «Пуск» и на рабочем столе.
+    Удаление: Параметры → Приложения → ServiceScope.
+    ServiceScope.exe можно запускать и без установки.
+
+UK  Встановлення: запустіть setup.exe і натисніть «Встановити».
+    Програму буде встановлено в C:\Program Files\ServiceScope,
+    ярлики з'являться в меню «Пуск» і на робочому столі.
+    Видалення: Параметри → Застосунки → ServiceScope.
+
+ES  Instalación: ejecuta setup.exe y pulsa «Instalar».
+    La aplicación se instala en C:\Program Files\ServiceScope, con accesos
+    directos en el menú Inicio y el escritorio.
+    Desinstalación: Configuración → Aplicaciones → ServiceScope.
+    ServiceScope.exe también funciona sin instalarlo.
+
+ZH  安装：运行 setup.exe，然后点击“安装”。
+    应用将安装到 C:\Program Files\ServiceScope，并在“开始”菜单和桌面创建快捷方式。
+    卸载：设置 → 应用 → ServiceScope。
+    ServiceScope.exe 也可以不安装直接运行。
+
+EN  Install: run setup.exe and click "Install".
+    The app goes to C:\Program Files\ServiceScope with Start menu and
+    desktop shortcuts. Uninstall: Settings → Apps → ServiceScope.
+    ServiceScope.exe also runs without installing.

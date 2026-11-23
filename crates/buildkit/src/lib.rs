@@ -61,8 +61,18 @@ fn rc_escape(s: &str) -> String {
 
 /// Write icon + manifest + .rc into OUT_DIR and link them into the EXE.
 pub fn windows_resources(r: &Resources) {
+    write_resources(r, "app", None);
+}
+
+/// The same for one binary of a package that builds several (the installers): each
+/// gets its own icon, version resource and manifest.
+pub fn windows_resources_for(r: &Resources, bin: &str) {
+    write_resources(r, bin, Some(bin));
+}
+
+fn write_resources(r: &Resources, stem: &str, bin: Option<&str>) {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let ico_path = out.join("app.ico");
+    let ico_path = out.join(format!("{stem}.ico"));
     fs::write(&ico_path, ico(r.svg, &[16, 20, 24, 32, 40, 48, 64, 128, 256])).unwrap();
     let level = if r.admin { "requireAdministrator" } else { "asInvoker" };
     let manifest = format!(
@@ -88,7 +98,7 @@ pub fn windows_resources(r: &Resources) {
         product = r.product,
         v4 = version4(r.version),
     );
-    let manifest_path = out.join("app.manifest");
+    let manifest_path = out.join(format!("{stem}.manifest"));
     fs::write(&manifest_path, manifest).unwrap();
     let nums = version4(r.version).replace('.', ",");
     let rc = format!(
@@ -130,9 +140,12 @@ END
         version = r.version,
         v4 = version4(r.version),
     );
-    let rc_file = out.join("app.rc");
+    let rc_file = out.join(format!("{stem}.rc"));
     fs::write(&rc_file, rc).unwrap();
-    embed_resource::compile(&rc_file, embed_resource::NONE).manifest_required().unwrap();
+    match bin {
+        None => embed_resource::compile(&rc_file, embed_resource::NONE).manifest_required().unwrap(),
+        Some(b) => embed_resource::compile_for(&rc_file, [b], embed_resource::NONE).manifest_required().unwrap(),
+    }
     drop_gcc_default_manifest(&out);
 }
 
@@ -140,7 +153,8 @@ END
 /// ours ld keeps both under the same id ("multiple non-default manifests") and Windows
 /// may read the wrong one. Link with a specs file whose endfile leaves it out.
 fn drop_gcc_default_manifest(out: &Path) {
-    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu") {
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu") || DONE.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
     }
     let Ok(dump) = std::process::Command::new("gcc").arg("-dumpspecs").output() else { return };

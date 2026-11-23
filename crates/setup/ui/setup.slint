@@ -1,0 +1,83 @@
+// The installer window (setup.py's InstallerWindow): one card with a title, a body,
+// an optional progress bar and the buttons of the current step.
+
+import { Theme, T } from "@scope/theme.slint";
+import { Btn, LinearProgress } from "@scope/controls.slint";
+
+export { Theme, T }
+
+export struct SetupBtn {
+    text: string,
+    primary: bool,
+}
+
+export component SetupWindow inherits Window {
+    in property <string> heading;
+    in property <string> body;
+    in property <bool> busy;
+    in property <bool> error;
+    in property <[SetupBtn]> buttons;
+    in property <image> logo;
+    in property <string> window-title;
+    callback clicked(int);
+    width: 560px;
+    height: 400px;
+    title: root.window-title;
+    icon: root.logo;
+    background: Theme.bg;
+    default-font-size: 13px;
+
+    Rectangle {
+        x: 28px;
+        y: 28px;
+        width: parent.width - 56px;
+        height: parent.height - 56px;
+        background: Theme.card;
+        border-radius: 8px;
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 28px;
+            padding-top: 24px;
+            padding-bottom: 20px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 12px;
+                Image {
+                    width: 28px;
+                    height: 28px;
+                    source: root.logo;
+                    image-rendering: smooth;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    text: root.heading;
+                    font-size: 21px;
+                    font-weight: 600;
+                    color: root.error ? Theme.red : Theme.text;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+            TextInput {
+                vertical-stretch: 1;
+                text: root.body;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                font-size: 13px;
+                color: Theme.secondary;
+                selection-background-color: Theme.accent.with-alpha(0.35);
+            }
+            if root.busy: LinearProgress { }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                for b[i] in root.buttons: Btn {
+                    text: b.text;
+                    primary: b.primary;
+                    clicked => { root.clicked(i); }
+                }
+            }
+        }
+    }
+}

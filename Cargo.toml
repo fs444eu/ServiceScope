@@ -4,6 +4,9 @@ members = [
     "crates/common",
     "crates/buildkit",
     "crates/specscope",
+    "crates/servicescope",
+    "crates/nlightin",
+    "crates/setup",
     "crates/veil",
     "crates/veil-setup",
 ]

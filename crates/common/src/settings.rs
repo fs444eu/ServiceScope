@@ -83,12 +83,24 @@ pub fn take<T: DeserializeOwned>(map: &Map<String, Value>, key: &str, default: T
 }
 
 /// %LOCALAPPDATA%\<app> (or the home folder).
+#[cfg(windows)]
 pub fn data_dir(app: &str) -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("USERPROFILE").map(PathBuf::from))
         .unwrap_or_else(|| PathBuf::from("."));
     base.join(app)
+}
+
+/// $XDG_CONFIG_HOME/<app> (~/.config/<app>), the app name in lower case.
+#[cfg(not(windows))]
+pub fn data_dir(app: &str) -> PathBuf {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from("."));
+    base.join(app.to_lowercase())
 }
 
 /// The settings path: an env override (tests, self-test) or <data dir>\settings.json.
