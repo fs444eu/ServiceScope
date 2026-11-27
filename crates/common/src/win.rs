@@ -347,13 +347,12 @@ pub fn expand_vars(path: &str) -> String {
         if c == '%' {
             if let Some(end) = chars[i + 1..].iter().position(|&x| x == '%') {
                 let name: String = chars[i + 1..i + 1 + end].iter().collect();
-                if !name.is_empty() {
-                    if let Ok(v) = std::env::var(&name) {
+                if !name.is_empty()
+                    && let Ok(v) = std::env::var(&name) {
                         out.push_str(&v);
                         i += end + 2;
                         continue;
                     }
-                }
                 out.push('%');
                 out.push_str(&name);
                 out.push('%');
@@ -398,9 +397,9 @@ pub fn normpath(path: &str) -> String {
         return ".".into();
     }
     let p = path.replace('/', "\\");
-    let (prefix, rest) = if p.starts_with("\\\\") {
+    let (prefix, rest) = if let Some(unc) = p.strip_prefix("\\\\") {
         // UNC: \\server\share
-        let parts: Vec<&str> = p[2..].splitn(3, '\\').collect();
+        let parts: Vec<&str> = unc.splitn(3, '\\').collect();
         if parts.len() >= 2 {
             let pre = format!("\\\\{}\\{}", parts[0], parts[1]);
             let rest = parts.get(2).copied().unwrap_or("").to_string();

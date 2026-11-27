@@ -201,7 +201,7 @@ struct State {
     confirm: Option<Action>,
     toast_gen: u64,
     picker: scope_common::picker::Shared,
-    picker_show: Option<Rc<dyn Fn(&scope_common::picker::Picker)>>,
+    picker_show: Option<scope_common::picker::Show>,
     /// The theme follows Windows: its last known darkness.
     system_dark: bool,
 }

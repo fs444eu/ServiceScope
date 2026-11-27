@@ -60,11 +60,10 @@ impl Picker {
     }
 
     pub fn color(&self) -> String {
-        if self.windows {
-            if let Some(c) = &self.win_color {
+        if self.windows
+            && let Some(c) = &self.win_color {
                 return c.clone();
             }
-        }
         palette::hsv_to_hex(self.h, self.s, self.v)
     }
 
@@ -162,6 +161,9 @@ impl Picker {
 /// Shared state of an open picker (None while no picker dialog is open).
 pub type Shared = std::rc::Rc<std::cell::RefCell<Option<Picker>>>;
 
+/// Repaints the open picker (what [`wire_picker!`] returns).
+pub type Show = std::rc::Rc<dyn Fn(&Picker)>;
+
 /// Run one gesture on the open picker, then repaint it.
 pub fn handle(state: &Shared, show: &dyn Fn(&Picker), f: impl FnOnce(&mut Picker)) {
     let mut guard = state.borrow_mut();
@@ -180,7 +182,7 @@ macro_rules! wire_picker {
         use slint::ComponentHandle as _;
         let state: $crate::picker::Shared = $state;
         let weak = $app.as_weak();
-        let show: std::rc::Rc<dyn Fn(&$crate::picker::Picker)> = std::rc::Rc::new(move |p: &$crate::picker::Picker| {
+        let show: $crate::picker::Show = std::rc::Rc::new(move |p: &$crate::picker::Picker| {
             let Some(app) = weak.upgrade() else { return };
             let v = p.view();
             let col = |h: &str| $crate::palette::color(h);
