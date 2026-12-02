@@ -10,7 +10,7 @@
 #   SpecScope Installer\     setup.exe, SpecScope.exe, Установка.txt
 #   ServiceScope Installer\  setup.exe, ServiceScope.exe, Установка.txt
 #   NLightin Installer\      setup.exe, NLightin.exe, OpenRGB\, Установка.txt
-#   VeilSetup.exe            (Veil carries itself)
+#   MirageSetup.exe            (Mirage carries itself)
 # Close the running apps first: a locked EXE can't be replaced.
 
 param(
@@ -34,7 +34,7 @@ Push-Location $root
 try {
     # NLightin asks for administrator on start (RAM / SMBus need it)
     Remove-Item Env:NLIGHTIN_NO_ADMIN -ErrorAction SilentlyContinue
-    Invoke-Cargo @("build", "--release", "-p", "specscope", "-p", "servicescope", "-p", "nlightin", "-p", "veil")
+    Invoke-Cargo @("build", "--release", "-p", "specscope", "-p", "servicescope", "-p", "nlightin", "-p", "mirage")
 
     # OpenRGB for NLightin: the given folder, or what is staged already
     if ($OpenRgb) {
@@ -46,7 +46,7 @@ try {
         throw "No OpenRGB in ${staged}: run with -OpenRgb <folder of the official OpenRGB release>"
     }
     $env:OPENRGB_DIR = $staged
-    Invoke-Cargo @("build", "--release", "-p", "setup", "-p", "veil-setup")
+    Invoke-Cargo @("build", "--release", "-p", "setup", "-p", "mirage-setup")
 
     New-Item -ItemType Directory -Force $Out | Out-Null
     $apps = @(
@@ -64,8 +64,8 @@ try {
         if ($a.OpenRgb) { Copy-Item -Recurse $staged (Join-Path $dir "OpenRGB") }
         Write-Host "$dir"
     }
-    Copy-Item (Join-Path $release "VeilSetup.exe") $Out
-    Write-Host (Join-Path $Out "VeilSetup.exe")
+    Copy-Item (Join-Path $release "MirageSetup.exe") $Out
+    Write-Host (Join-Path $Out "MirageSetup.exe")
 }
 finally {
     Pop-Location

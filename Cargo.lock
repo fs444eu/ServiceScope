@@ -3119,6 +3119,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "mirage"
+version = "0.1.0"
+dependencies = [
+ "buildkit",
+ "gtk",
+ "jni 0.21.1",
+ "serde_json",
+ "tao",
+ "webkit2gtk",
+ "webview2-com",
+ "windows",
+ "wry",
+]
+
+[[package]]
+name = "mirage-setup"
+version = "0.1.0"
+dependencies = [
+ "buildkit",
+ "windows",
+ "windows-sys 0.61.2",
+ "winreg",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5888,31 +5913,6 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "veil"
-version = "0.1.0"
-dependencies = [
- "buildkit",
- "gtk",
- "jni 0.21.1",
- "serde_json",
- "tao",
- "webkit2gtk",
- "webview2-com",
- "windows",
- "wry",
-]
-
-[[package]]
-name = "veil-setup"
-version = "0.1.0"
-dependencies = [
- "buildkit",
- "windows",
- "windows-sys 0.61.2",
- "winreg",
 ]
 
 [[package]]

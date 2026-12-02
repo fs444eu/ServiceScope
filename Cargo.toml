@@ -7,8 +7,8 @@ members = [
     "crates/servicescope",
     "crates/nlightin",
     "crates/setup",
-    "crates/veil",
-    "crates/veil-setup",
+    "crates/mirage",
+    "crates/mirage-setup",
 ]
 
 [workspace.package]
