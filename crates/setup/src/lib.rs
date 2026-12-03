@@ -35,7 +35,6 @@ use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, KEY_WRITE};
 use scope_common::palette::{self, Neutrals};
 use scope_common::win;
 
-#[path = "../../nlightin/src/autostart.rs"]
 mod autostart;
 
 slint::include_modules!();
@@ -77,9 +76,7 @@ impl App {
     }
 }
 
-pub const SPECSCOPE_MANIFEST: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/manifest_specscope.rs"));
 pub const SERVICESCOPE_MANIFEST: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/manifest_servicescope.rs"));
-pub const NLIGHTIN_MANIFEST: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/manifest_nlightin.rs"));
 
 // ---------------------------------------------------------------------------
 //  Strings
@@ -646,9 +643,6 @@ mod tests {
 
     #[test]
     fn manifests_name_the_apps() {
-        assert_eq!(SPECSCOPE_MANIFEST[0].0, "SpecScope.exe");
         assert_eq!(SERVICESCOPE_MANIFEST.len(), 1);
-        assert!(NLIGHTIN_MANIFEST.iter().any(|(p, _)| *p == "OpenRGB/OpenRGB.exe"));
-        assert!(NLIGHTIN_MANIFEST.iter().all(|(_, h)| h.len() == 64));
     }
 }

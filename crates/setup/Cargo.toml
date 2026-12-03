@@ -4,22 +4,14 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "The installers of SpecScope, ServiceScope and NLightin (setup.exe of each installer folder)"
+description = "The installer of ServiceScope (setup.exe of the installer folder)"
 
 [lib]
 path = "src/lib.rs"
 
 [[bin]]
-name = "SpecScopeSetup"
-path = "src/bin/specscope.rs"
-
-[[bin]]
 name = "ServiceScopeSetup"
 path = "src/bin/servicescope.rs"
-
-[[bin]]
-name = "NLightinSetup"
-path = "src/bin/nlightin.rs"
 
 [dependencies]
 scope-common.workspace = true
