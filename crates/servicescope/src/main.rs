@@ -92,10 +92,43 @@ fn load_settings(path: &std::path::Path) -> (Settings, Option<cfg::Issue>) {
 //  System info
 // ---------------------------------------------------------------------------
 fn account_name() -> String {
-    std::env::var("USERNAME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "User".into())
+    std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "User".into())
+}
+
+/// The full name from the GECOS field of /etc/passwd; falls back to the account name.
+#[cfg(not(windows))]
+fn display_name() -> String {
+    let account = account_name();
+    std::fs::read_to_string("/etc/passwd")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| {
+            let f: Vec<&str> = l.split(':').collect();
+            (f.first() == Some(&account.as_str())).then(|| f.get(4).map(|g| g.split(',').next().unwrap_or("").trim().to_string()))?
+        })
+        .filter(|n| !n.is_empty())
+        .unwrap_or(account)
+}
+
+/// "myhost · CachyOS Linux".
+#[cfg(not(windows))]
+fn machine() -> String {
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname")
+        .or_else(|_| std::fs::read_to_string("/etc/hostname"))
+        .map(|s| s.trim().to_string())
+        .ok()
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "This PC".into());
+    let os = std::fs::read_to_string("/etc/os-release")
+        .unwrap_or_default()
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME=").map(|v| v.trim_matches('"').to_string()))
+        .unwrap_or_else(|| "Linux".into());
+    format!("{name} · {os}")
 }
 
 /// Windows display name ("Full name"); falls back to the account name.
+#[cfg(windows)]
 fn display_name() -> String {
     use windows_sys::Win32::NetworkManagement::NetManagement::{NetApiBufferFree, NetUserGetInfo, USER_INFO_10};
     use windows_sys::Win32::Security::Authentication::Identity::{GetUserNameExW, NameDisplay};
@@ -128,6 +161,7 @@ fn display_name() -> String {
 }
 
 /// "DESKTOP-1 · Windows 11".
+#[cfg(windows)]
 fn machine() -> String {
     use winreg::enums::HKEY_LOCAL_MACHINE;
     let name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This PC".into());

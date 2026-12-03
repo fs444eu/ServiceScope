@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true
-description = "ServiceScope - viewer and manager for Windows services"
+description = "ServiceScope - viewer and manager for Windows services and systemd units"
 
 [[bin]]
 name = "ServiceScope"
@@ -15,9 +15,14 @@ scope-common.workspace = true
 slint.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+rfd.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rfd = { workspace = true, features = ["xdg-portal", "wayland"] }
+
+[target.'cfg(windows)'.dependencies]
 winreg.workspace = true
 windows-sys.workspace = true
-rfd.workspace = true
 
 [build-dependencies]
 slint-build.workspace = true
