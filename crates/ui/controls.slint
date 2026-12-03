@@ -1,6 +1,7 @@
-// Controls shared by the three apps: the flat SpecScope look (buttons, tool buttons,
-// filled text fields, segmented strips, chips, switches, sliders, spinners, toasts,
-// dialogs). Colours only come from Theme.
+// Controls shared by the three apps and their installers (buttons, tool buttons, text
+// fields, segmented strips, chips, switches, sliders, spinners, toasts, dialogs), drawn in
+// the platform's design system: Material 3 Expressive on Linux, Fluent 2 on Windows
+// (Theme.fluent). Colours, shapes and motion only come from Theme / Motion.
 
 import { Theme, Motion, T } from "theme.slint";
 import { Icon } from "icon.slint";
@@ -8,8 +9,14 @@ import { Icon } from "icon.slint";
 // Tooltip content: inverse surface, small text.
 export component TipBox inherits Rectangle {
     in property <string> text;
-    background: Theme.toast;
-    border-radius: 4px;
+    // Material: plain tooltip on the inverse surface. Fluent: a small card with a stroke.
+    background: Theme.fluent ? Theme.surface-high : Theme.toast;
+    border-radius: Theme.fluent ? 4px : 4px;
+    border-width: Theme.fluent ? 1px : 0px;
+    border-color: Theme.divider;
+    drop-shadow-blur: Theme.fluent ? 8px : 0px;
+    drop-shadow-color: #00000026;
+    drop-shadow-offset-y: 2px;
     HorizontalLayout {
         padding-left: 8px;
         padding-right: 8px;
@@ -17,7 +24,7 @@ export component TipBox inherits Rectangle {
         padding-bottom: 4px;
         Text {
             text: root.text;
-            color: Theme.on-toast;
+            color: Theme.fluent ? Theme.text : Theme.on-toast;
             font-size: 12px;
             wrap: word-wrap;
             max-width: 480px;
@@ -28,8 +35,10 @@ export component TipBox inherits Rectangle {
 // Flat row / cell: faint tint under the pointer, accent tint when selected.
 export component HoverRect inherits Rectangle {
     in property <bool> selected;
-    in property <color> selected-color: Theme.accent.with-alpha(0.16);
-    in property <color> hover-color: Theme.text.with-alpha(0.05);
+    // Material: secondary container. Fluent: subtle fill plus an accent pill at the left.
+    in property <color> selected-color: Theme.fluent ? Theme.selected : Theme.selected;
+    in property <color> hover-color: Theme.text.with-alpha(Theme.fluent ? 0.04 : 0.08);
+    in property <bool> indicator: true;
     in property <bool> enabled: true;
     in property <MouseCursor> cursor: default;
     out property <bool> hovered: ta.has-hover;
@@ -37,6 +46,15 @@ export component HoverRect inherits Rectangle {
     callback clicked();
     callback double-clicked();
     background: root.selected ? root.selected-color : (ta.has-hover && root.enabled ? root.hover-color : transparent);
+    animate background { duration: Motion.fast; }
+    if Theme.fluent && root.selected && root.indicator: Rectangle {
+        x: 0px;
+        width: 3px;
+        height: min(16px, root.height - 8px);
+        y: (root.height - self.height) / 2;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: root.cursor;
@@ -55,24 +73,30 @@ export component Btn inherits Rectangle {
     in property <bool> danger;
     in property <bool> enabled: true;
     in property <string> tip;
-    in property <length> radius: 6px;
+    in property <length> radius: Theme.r-control;
     callback clicked();
+    // Material: filled (primary) / outlined pill whose corners tighten on press.
+    // Fluent: accent button / standard button (control fill, stroke), 4 px corners.
     property <color> fg: !root.enabled ? Theme.text.with-alpha(0.38)
         : root.primary ? Theme.on-accent : root.danger ? Theme.red : Theme.text;
-    height: 40px;
-    min-width: 64px;
-    border-radius: root.radius;
-    background: root.primary ? (root.enabled ? Theme.accent : Theme.text.with-alpha(0.12)) : transparent;
+    height: Theme.control-h;
+    min-width: Theme.fluent ? 96px : 64px;
+    border-radius: ta.pressed && root.enabled && !Theme.fluent ? Theme.r-pressed : root.radius;
+    background: root.primary ? (root.enabled ? Theme.accent : Theme.text.with-alpha(0.12))
+        : Theme.fluent ? (root.enabled ? Theme.fill : Theme.fill.with-alpha(0.5)) : transparent;
     border-width: root.primary ? 0px : 1px;
-    border-color: root.enabled ? Theme.divider : Theme.text.with-alpha(0.12);
+    border-color: !root.enabled ? Theme.text.with-alpha(0.12) : Theme.fluent ? Theme.divider : Theme.stroke;
+    animate border-radius { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     Rectangle {
-        border-radius: root.radius;
-        background: !root.enabled ? transparent : ta.pressed ? root.fg.with-alpha(0.12) : ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
+        border-radius: parent.border-radius;
+        background: !root.enabled ? transparent
+            : Theme.fluent ? (ta.pressed ? (root.primary ? #FFFFFF26 : Theme.text.with-alpha(0.02)) : ta.has-hover ? (root.primary ? #FFFFFF1A : Theme.text.with-alpha(0.03)) : transparent)
+            : ta.pressed ? root.fg.with-alpha(0.12) : ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
         animate background { duration: Motion.fast; }
     }
     HorizontalLayout {
-        padding-left: root.icon != "" ? 16px : 24px;
-        padding-right: 24px;
+        padding-left: root.icon != "" ? (Theme.fluent ? 12px : 16px) : (Theme.fluent ? 16px : 24px);
+        padding-right: Theme.fluent ? 16px : 24px;
         spacing: 8px;
         alignment: center;
         if root.icon != "": Icon {
@@ -84,9 +108,9 @@ export component Btn inherits Rectangle {
         }
         Text {
             text: root.text;
-            color: root.fg;
-            font-size: 14px;
-            font-weight: 500;
+            color: !root.enabled || !Theme.fluent || root.primary ? root.fg : (ta.pressed ? Theme.secondary : root.fg);
+            font-size: Theme.fluent ? 13px : 14px;
+            font-weight: Theme.fluent ? 400 : 500;
             vertical-alignment: center;
             overflow: elide;
         }
@@ -110,9 +134,12 @@ export component TextBtn inherits Rectangle {
     in property <length> pad: 12px;
     callback clicked();
     property <color> fg: root.enabled ? root.tint : Theme.text.with-alpha(0.38);
-    height: 40px;
-    border-radius: 20px;
-    background: !root.enabled ? transparent : ta.pressed ? root.fg.with-alpha(0.12) : ta.has-hover ? root.fg.with-alpha(0.08) : transparent;
+    // Material: text button (pill). Fluent: hyperlink-like subtle button, 4 px corners.
+    height: Theme.control-h;
+    border-radius: ta.pressed && !Theme.fluent ? Theme.r-pressed : Theme.r-control;
+    background: !root.enabled ? transparent : ta.pressed ? root.fg.with-alpha(Theme.fluent ? 0.06 : 0.12) : ta.has-hover ? root.fg.with-alpha(Theme.fluent ? 0.08 : 0.08) : transparent;
+    animate background { duration: Motion.fast; }
+    animate border-radius { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     HorizontalLayout {
         padding-left: root.icon != "" ? root.pad - 4px : root.pad;
         padding-right: root.pad;
@@ -146,20 +173,22 @@ export component ToolButton inherits Rectangle {
     in property <bool> enabled: true;
     in property <color> tint: Theme.text;
     in property <length> icon-size: 20px;
-    in property <length> size: 36px;
-    in property <length> radius: 6px;
+    in property <length> size: Theme.fluent ? 32px : 40px;
+    // Material: round icon button that squares up a little on press. Fluent: 4 px subtle button.
+    in property <length> radius: Theme.fluent ? 4px : root.size / 2;
     in property <angle> rotation: 0deg;
     callback clicked();
     width: root.size;
     height: root.size;
-    border-radius: root.radius;
-    background: !root.enabled ? transparent : ta.pressed ? root.tint.with-alpha(0.12) : ta.has-hover ? root.tint.with-alpha(0.08) : transparent;
+    border-radius: ta.pressed && root.enabled && !Theme.fluent ? min(root.radius, Theme.r-pressed) : root.radius;
+    background: !root.enabled ? transparent : ta.pressed ? root.tint.with-alpha(Theme.fluent ? 0.03 : 0.12) : ta.has-hover ? root.tint.with-alpha(Theme.fluent ? 0.05 : 0.08) : transparent;
     animate background { duration: Motion.fast; }
+    animate border-radius { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     glyph := Icon {
         name: root.icon;
         outlined: root.outlined;
         size: root.icon-size;
-        color: root.enabled ? root.tint : root.tint.with-alpha(0.38);
+        color: !root.enabled ? root.tint.with-alpha(0.38) : Theme.fluent && ta.pressed ? root.tint.with-alpha(0.6) : root.tint;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         transform-rotation: root.rotation;
@@ -174,15 +203,15 @@ export component ToolButton inherits Rectangle {
     }
 }
 
-// Filled, borderless text field (the SpecScope filter look).
+// Filled, borderless text field (the Spec64 filter look).
 export component Field inherits Rectangle {
     in-out property <string> text;
     in property <string> hint;
     in property <string> prefix-icon;
     in property <length> font-size: 13px;
     in property <bool> mono;
-    in property <length> radius: 4px;
-    in property <length> pad-h: 10px;
+    in property <length> radius: Theme.r-field;
+    in property <length> pad-h: Theme.fluent ? 10px : 16px;
     in property <InputType> input-type: InputType.text;
     in property <bool> enabled: true;
     in property <color> text-color: Theme.text;
@@ -200,11 +229,25 @@ export component Field inherits Rectangle {
     public function set-text(t: string) {
         root.text = t;
     }
-    height: 36px;
+    // Material: filled pill (surface container highest) that tightens its corners and
+    // gets a primary outline when focused. Fluent: text box, control fill, stroke, accent
+    // underline when focused.
+    height: Theme.control-h;
     min-width: 40px;
-    border-radius: root.radius;
-    background: Theme.fill;
+    border-radius: !Theme.fluent && input.has-focus ? min(root.radius, 12px) : root.radius;
+    background: Theme.fluent && input.has-focus ? Theme.surface-high : Theme.fill;
+    border-width: Theme.fluent ? 1px : (input.has-focus ? 2px : 0px);
+    border-color: Theme.fluent ? Theme.divider : Theme.accent;
     forward-focus: input;
+    animate border-radius { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
+    if Theme.fluent: Rectangle {
+        x: 1px;
+        y: root.height - self.height;
+        width: root.width - 2px;
+        height: input.has-focus ? 2px : 1px;
+        background: input.has-focus ? Theme.accent : Theme.stroke;
+        border-radius: 1px;
+    }
     HorizontalLayout {
         padding-left: root.pad-h;
         padding-right: root.pad-h;
@@ -271,29 +314,44 @@ export component Segmented inherits Rectangle {
     in property <int> current;
     in property <length> cell-height: 32px;
     callback picked(int);
+    // Material: segmented buttons (outlined pill, the chosen one in the secondary
+    // container). Fluent: a selector strip, the chosen cell raised with an accent pill.
     height: root.cell-height + 2px;
     border-width: 1px;
-    border-color: Theme.divider;
-    border-radius: 6px;
+    border-color: Theme.fluent ? Theme.divider : Theme.stroke;
+    border-radius: Theme.fluent ? 4px : self.height / 2;
+    background: Theme.fluent ? Theme.text.with-alpha(0.03) : transparent;
     clip: true;
     HorizontalLayout {
-        padding: 1px;
+        padding: Theme.fluent ? 2px : 0px;
+        spacing: Theme.fluent ? 2px : 0px;
         for label[i] in root.options: Rectangle {
             horizontal-stretch: 1;
-            background: i == root.current ? Theme.accent.with-alpha(0.18) : (cta.has-hover ? Theme.text.with-alpha(0.04) : transparent);
+            border-radius: Theme.fluent ? 3px : 0px;
+            background: i == root.current ? (Theme.fluent ? Theme.surface-high : Theme.selected)
+                : (cta.has-hover ? Theme.text.with-alpha(Theme.fluent ? 0.04 : 0.08) : transparent);
+            animate background { duration: Motion.fast; }
             Text {
                 text: label;
                 font-size: 13px;
-                color: i == root.current ? Theme.accent-text : Theme.text;
+                color: i == root.current ? (Theme.fluent ? Theme.text : Theme.on-selected) : Theme.text;
                 font-weight: i == root.current ? 600 : 400;
                 horizontal-alignment: center;
                 vertical-alignment: center;
                 overflow: elide;
             }
-            if i < root.options.length - 1: Rectangle {
+            if Theme.fluent && i == root.current: Rectangle {
+                width: 16px;
+                height: 3px;
+                x: (parent.width - self.width) / 2;
+                y: parent.height - 4px;
+                border-radius: 1.5px;
+                background: Theme.accent;
+            }
+            if !Theme.fluent && i < root.options.length - 1: Rectangle {
                 x: parent.width - 1px;
                 width: 1px;
-                background: Theme.divider;
+                background: Theme.stroke;
             }
             cta := TouchArea {
                 clicked => { root.picked(i); }
@@ -308,12 +366,16 @@ export component Chip inherits Rectangle {
     in property <string> icon;
     in property <bool> on;
     callback clicked();
+    // Material: filter chip (8 px, the chosen one filled with the secondary container).
+    // Fluent: toggle button (4 px, the chosen one filled with the accent).
     height: 32px;
-    border-radius: 6px;
-    background: root.on ? Theme.accent.with-alpha(0.18) : (ta.has-hover ? Theme.text.with-alpha(0.05) : transparent);
-    border-width: 1px;
-    border-color: root.on ? Theme.accent : Theme.divider;
+    border-radius: ta.pressed && !Theme.fluent ? 16px : Theme.r-chip;
+    background: root.on ? (Theme.fluent ? Theme.accent : Theme.selected)
+        : (ta.has-hover ? Theme.text.with-alpha(Theme.fluent ? 0.04 : 0.08) : (Theme.fluent ? Theme.fill : transparent));
+    border-width: root.on && !Theme.fluent ? 0px : 1px;
+    border-color: Theme.fluent ? Theme.divider : Theme.stroke;
     animate background, border-color { duration: Motion.fast; easing: cubic-bezier(0.4, 0, 0.2, 1); }
+    animate border-radius { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     HorizontalLayout {
         padding-left: 12px;
         padding-right: 12px;
@@ -321,13 +383,13 @@ export component Chip inherits Rectangle {
         if root.icon != "": Icon {
             name: root.icon;
             size: 15px;
-            color: root.on ? Theme.accent-text : Theme.secondary;
+            color: root.on ? (Theme.fluent ? Theme.on-accent : Theme.on-selected) : Theme.secondary;
             y: (parent.height - self.height) / 2;
         }
         Text {
             text: root.text;
             font-size: 13px;
-            color: root.on ? Theme.accent-text : Theme.text;
+            color: root.on ? (Theme.fluent ? Theme.on-accent : Theme.on-selected) : Theme.text;
             font-weight: root.on ? 600 : 400;
             vertical-alignment: center;
         }
@@ -337,32 +399,42 @@ export component Chip inherits Rectangle {
     }
 }
 
-// Material 3 switch.
+// Switch. Material 3: 52 x 32, the thumb grows when on (with a check) and when pressed.
+// Fluent: ToggleSwitch, 40 x 20, a 12 px thumb that stretches while pressed.
 export component Toggle inherits Rectangle {
     in property <bool> checked;
     in property <bool> enabled: true;
     in property <color> on-track: Theme.accent;
     in property <color> on-thumb: Theme.on-accent;
-    in property <color> off-track: Theme.fill;
-    in property <color> off-thumb: Theme.tertiary;
-    in property <color> off-outline: Theme.tertiary;
+    in property <color> off-track: Theme.fluent ? transparent : Theme.fill;
+    in property <color> off-thumb: Theme.fluent ? Theme.secondary : Theme.tertiary;
+    in property <color> off-outline: Theme.fluent ? Theme.secondary : Theme.tertiary;
     callback toggled(bool);
-    width: 52px;
-    height: 32px;
-    border-radius: 16px;
-    background: root.checked ? root.on-track : root.off-track;
-    border-width: root.checked ? 0px : 2px;
+    width: Theme.fluent ? 40px : 52px;
+    height: Theme.fluent ? 20px : 32px;
+    border-radius: self.height / 2;
+    background: root.checked ? (Theme.fluent && ta.has-hover ? root.on-track.mix(#FFFFFF, 0.9) : root.on-track) : (ta.has-hover && Theme.fluent ? Theme.text.with-alpha(0.05) : root.off-track);
+    border-width: root.checked ? 0px : (Theme.fluent ? 1px : 2px);
     border-color: root.off-outline;
     opacity: root.enabled ? 1 : 0.38;
     animate background { duration: Motion.fast; }
     thumb := Rectangle {
-        width: root.checked ? 24px : (ta.pressed ? 28px : 16px);
-        height: self.width;
-        border-radius: self.width / 2;
-        x: root.checked ? root.width - 4px - self.width : 8px - (self.width - 16px) / 2;
+        property <length> d: Theme.fluent ? (ta.has-hover ? 14px : 12px) : (root.checked ? 24px : (ta.pressed ? 28px : 16px));
+        width: Theme.fluent && ta.pressed ? 17px : self.d;
+        height: Theme.fluent ? self.d : self.width;
+        border-radius: self.height / 2;
+        x: Theme.fluent ? (root.checked ? root.width - (root.height - self.height) / 2 - self.width : (root.height - self.height) / 2)
+            : (root.checked ? root.width - 4px - self.width : 8px - (self.width - 16px) / 2);
         y: (root.height - self.height) / 2;
         background: root.checked ? root.on-thumb : root.off-thumb;
-        animate x, width, background { duration: Motion.fast; easing: cubic-bezier(0.2, 0, 0, 1); }
+        animate x, width, height, background { duration: Theme.fluent ? Motion.fast : Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
+        if !Theme.fluent && root.checked: Icon {
+            name: "check";
+            size: 16px;
+            color: root.on-track;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
     }
     ta := TouchArea {
         enabled: root.enabled;
@@ -459,45 +531,68 @@ export component PlainSlider inherits Rectangle {
         }
         return v;
     }
+    // Material 3 Expressive: a 16 px track split by a narrow upright handle with gaps.
+    // Fluent: a 4 px track and a round thumb with an accent centre.
+    property <length> track: Theme.fluent ? 4px : 16px;
+    property <length> knob-x: root.frac * root.width;
+    property <length> gap: Theme.fluent ? 0px : 6px;
     Rectangle {
-        y: (root.height - 4px) / 2;
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.fill;
+        x: min(root.width, root.knob-x + root.gap);
+        width: max(0px, root.width - self.x);
+        y: (root.height - root.track) / 2;
+        height: root.track;
+        border-radius: Theme.fluent ? 2px : 8px;
+        background: Theme.fluent ? Theme.stroke : Theme.selected;
     }
     Rectangle {
-        y: (root.height - 4px) / 2;
-        width: max(0px, root.frac * root.width);
-        height: 4px;
-        border-radius: 2px;
+        y: (root.height - root.track) / 2;
+        width: max(0px, root.knob-x - root.gap);
+        height: root.track;
+        border-radius: Theme.fluent ? 2px : 8px;
         background: Theme.accent;
     }
-    Rectangle {
-        width: 40px;
-        height: 40px;
-        border-radius: 20px;
-        x: root.frac * root.width - 20px;
-        y: (root.height - 40px) / 2;
-        background: (ta.has-hover || root.dragging) ? Theme.accent.with-alpha(0.12) : transparent;
-    }
-    Rectangle {
+    if Theme.fluent: Rectangle {
         width: 20px;
         height: 20px;
         border-radius: 10px;
-        x: root.frac * root.width - 10px;
+        x: root.knob-x - 10px;
         y: (root.height - 20px) / 2;
+        background: Theme.surface-high;
+        border-width: 1px;
+        border-color: Theme.divider;
+        drop-shadow-blur: 2px;
+        drop-shadow-color: #00000033;
+        drop-shadow-offset-y: 1px;
+        Rectangle {
+            property <length> d: root.dragging ? 10px : (ta.has-hover ? 14px : 12px);
+            width: self.d;
+            height: self.d;
+            border-radius: self.d / 2;
+            background: Theme.accent;
+            animate width, height { duration: Motion.fast; easing: cubic-bezier(0, 0, 0, 1); }
+        }
+    }
+    if !Theme.fluent: Rectangle {
+        width: root.dragging ? 2px : 4px;
+        height: 40px;
+        x: root.knob-x - self.width / 2;
+        y: (root.height - 40px) / 2;
+        border-radius: 2px;
         background: Theme.accent;
+        animate width { duration: Motion.shape; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     }
     if root.dragging && root.show-label: Rectangle {
         width: max(36px, label.preferred-width + 16px);
-        height: 26px;
-        border-radius: 13px;
+        height: Theme.fluent ? 28px : 40px;
+        border-radius: Theme.fluent ? 4px : 20px;
         x: root.frac * root.width - self.width / 2;
-        y: -24px;
-        background: Theme.accent;
+        y: Theme.fluent ? -30px : -44px;
+        background: Theme.fluent ? Theme.surface-high : Theme.toast;
+        border-width: Theme.fluent ? 1px : 0px;
+        border-color: Theme.divider;
         label := Text {
             text: round(root.shown) + root.suffix;
-            color: Theme.on-accent;
+            color: Theme.fluent ? Theme.text : Theme.on-toast;
             font-size: 12px;
             font-weight: 600;
             horizontal-alignment: center;
@@ -528,7 +623,7 @@ export component PlainSlider inherits Rectangle {
 // Indeterminate progress ring.
 export component Spinner inherits Rectangle {
     in property <length> size: 18px;
-    in property <length> stroke: 2px;
+    in property <length> stroke: Theme.fluent ? 2px : 3px;
     in property <color> tint: Theme.accent;
     width: root.size;
     height: root.size;
@@ -551,7 +646,7 @@ export component LinearProgress inherits Rectangle {
     in property <float> value: -1;
     in property <color> tint: Theme.accent;
     in property <color> track: Theme.fill;
-    height: 3px;
+    height: Theme.fluent ? 3px : 4px;
     background: root.track;
     border-radius: root.height / 2;
     clip: true;
@@ -590,7 +685,7 @@ export component Toast inherits Rectangle {
     in property <bool> shown;
     in property <string> action;
     in property <length> max-w: 520px;
-    in property <length> radius: 6px;
+    in property <length> radius: Theme.fluent ? 8px : 12px;
     in property <bool> centered;
     in property <length> font-size: 13px;
     // Size of the area the toast floats in (the window).
@@ -607,7 +702,8 @@ export component Toast inherits Rectangle {
     background: root.ok ? Theme.toast : Theme.bar-system;
     drop-shadow-blur: 8px;
     drop-shadow-color: #00000040;
-    animate opacity, y { duration: Motion.base; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    animate opacity { duration: Motion.base; easing: cubic-bezier(0.33, 1, 0.68, 1); }
+    animate y { duration: Motion.slow; easing: cubic-bezier(0.34, 1.36, 0.64, 1); }
     TouchArea { }
     row := HorizontalLayout {
         padding-left: 16px;
@@ -639,7 +735,7 @@ export struct DlgAction {
     enabled: bool,
 }
 
-// AlertDialog shell (SpecScope / NLightin look): dim barrier, card radius 8,
+// AlertDialog shell (Spec64 / NLightin look): dim barrier, card radius 8,
 // title row (optional icon, optional close button), content (children), actions at the end.
 export component ScopeDialog inherits Rectangle {
     in property <string> title;
@@ -658,14 +754,25 @@ export component ScopeDialog inherits Rectangle {
         height: min(col.preferred-height, root.height - 48px);
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        background: Theme.card;
-        border-radius: 8px;
-        drop-shadow-blur: 24px;
-        drop-shadow-color: #00000066;
+        // Material: 28 px dialog on the high container, actions as pill buttons.
+        // Fluent: ContentDialog, 8 px card with a stroke and a tinted footer for the actions.
+        background: Theme.surface-high;
+        border-radius: Theme.r-dialog;
+        border-width: Theme.fluent ? 1px : 0px;
+        border-color: Theme.divider;
+        drop-shadow-blur: Theme.fluent ? 32px : 24px;
+        drop-shadow-color: Theme.fluent ? #00000047 : #00000066;
+        drop-shadow-offset-y: Theme.fluent ? 8px : 0px;
         clip: true;
+        if Theme.fluent && root.actions.length > 0: Rectangle {
+            y: parent.height - self.height;
+            height: 80px;
+            background: Theme.bg;
+            Rectangle { height: 1px; y: 0px; background: Theme.divider; }
+        }
         col := VerticalLayout {
             padding-top: 24px;
-            padding-bottom: 14px;
+            padding-bottom: Theme.fluent ? 24px : 20px;
             spacing: 0px;
             HorizontalLayout {
                 padding-left: 24px;
@@ -680,8 +787,9 @@ export component ScopeDialog inherits Rectangle {
                 }
                 Text {
                     text: root.title;
-                    font-size: 16px;
-                    font-weight: 600;
+                    font-size: Theme.fluent ? 20px : 22px;
+                    font-weight: Theme.fluent ? 600 : 400;
+                    font-family: Theme.font-display;
                     color: Theme.text;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
@@ -704,8 +812,9 @@ export component ScopeDialog inherits Rectangle {
                 }
             }
             if root.actions.length > 0: FlexboxLayout {
-                padding-left: 16px;
-                padding-right: 16px;
+                padding-left: Theme.fluent ? 24px : 16px;
+                padding-right: Theme.fluent ? 24px : 16px;
+                padding-top: Theme.fluent ? 20px : 4px;
                 spacing: 8px;
                 alignment: end;
                 for a[i] in root.actions: Btn {
@@ -735,13 +844,16 @@ export component RadioRow inherits Rectangle {
                 width: 20px;
                 height: 20px;
                 border-radius: 10px;
-                border-width: 2px;
+                // Material: ring and dot in the primary colour. Fluent: filled accent circle
+                // with a white dot.
+                border-width: Theme.fluent && root.checked ? 0px : (Theme.fluent ? 1px : 2px);
                 border-color: !root.enabled ? Theme.text.with-alpha(0.38) : root.checked ? Theme.accent : Theme.secondary;
+                background: Theme.fluent ? (root.checked ? (root.enabled ? Theme.accent : Theme.text.with-alpha(0.38)) : Theme.fill) : transparent;
                 Rectangle {
-                    width: 10px;
-                    height: 10px;
-                    border-radius: 5px;
-                    background: root.checked ? (root.enabled ? Theme.accent : Theme.text.with-alpha(0.38)) : transparent;
+                    width: Theme.fluent ? 8px : 10px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: !root.checked ? transparent : Theme.fluent ? Theme.on-accent : (root.enabled ? Theme.accent : Theme.text.with-alpha(0.38));
                 }
             }
         }
@@ -770,15 +882,15 @@ export component CheckRow inherits Rectangle {
         Rectangle {
             width: 40px;
             Rectangle {
-                width: 18px;
-                height: 18px;
-                border-radius: 2px;
-                border-width: root.checked ? 0px : 2px;
+                width: Theme.fluent ? 20px : 18px;
+                height: self.width;
+                border-radius: Theme.fluent ? 4px : 2px;
+                border-width: root.checked ? 0px : (Theme.fluent ? 1px : 2px);
                 border-color: Theme.secondary;
-                background: root.checked ? Theme.accent : transparent;
+                background: root.checked ? Theme.accent : (Theme.fluent ? Theme.fill : transparent);
                 if root.checked: Icon {
                     name: "check";
-                    size: 16px;
+                    size: Theme.fluent ? 14px : 16px;
                     color: Theme.on-accent;
                 }
             }

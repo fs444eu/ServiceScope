@@ -1,11 +1,20 @@
-// Theme, motion and language — shared by SpecScope, ServiceScope and NLightin.
+// Theme, motion and language — shared by Spec64, ServiceScope and NLightin.
 //
-// Rust fills `Theme` from palette.rs (the semantic colour roles of palettes.C) and
+// Rust fills `Theme` from palette.rs / look.rs and
 // switches `T.lang`; every label is `T.s("English text")`, so a language change
 // re-evaluates every binding that shows text.
 
 export global Theme {
     in-out property <bool> dark: true;
+    // The platform's design system (look.rs): Fluent 2 on Windows, Material 3 Expressive
+    // elsewhere. Shapes, sizes, type and motion below follow it.
+    in-out property <bool> fluent: false;
+    in-out property <color> accent-container: #2A4485;
+    in-out property <color> on-accent-container: #DAE2FF;
+    in-out property <color> selected: #3F4759;
+    in-out property <color> on-selected: #DCE2F9;
+    in-out property <color> surface-high: #292A2F;
+    in-out property <color> stroke: #8E9099;
     in-out property <color> bg: #141414;
     in-out property <color> card: #1C1C1C;
     in-out property <color> hover: #242424;
@@ -28,14 +37,28 @@ export global Theme {
     // Windows "Animation effects" off: every animation is instant.
     in-out property <bool> reduced: false;
     out property <string> mono: "Consolas";
+
+    // Shape scale. Material: pill buttons and fields, big rounded cards and dialogs;
+    // Fluent: 4 px controls, 8 px cards and dialogs.
+    out property <length> r-control: fluent ? 4px : 20px;   // buttons, tool buttons
+    out property <length> r-pressed: fluent ? 4px : 12px;   // Material: corners tighten on press
+    out property <length> r-field: fluent ? 4px : 20px;     // text fields
+    out property <length> r-chip: fluent ? 4px : 8px;       // chips, segmented cells
+    out property <length> r-card: fluent ? 8px : 16px;      // cards, panels
+    out property <length> r-dialog: fluent ? 8px : 28px;    // dialogs, menus
+    out property <length> control-h: fluent ? 32px : 40px;  // button / field height
+    out property <string> font: fluent ? "Segoe UI Variable Text" : "Google Sans Flex";
+    out property <string> font-display: fluent ? "Segoe UI Variable Display" : "Google Sans Flex";
 }
 
 // Motion tokens (motion.py): durations shrink to 0 when motion is reduced.
 // Curves: screen = emphasized ease-in-out, enter = ease-out cubic, small = fast-out-slow-in.
 export global Motion {
-    out property <duration> fast: Theme.reduced ? 0ms : 200ms;
-    out property <duration> base: Theme.reduced ? 0ms : 320ms;
-    out property <duration> slow: Theme.reduced ? 0ms : 450ms;
+    out property <duration> fast: Theme.reduced ? 0ms : (Theme.fluent ? 167ms : 200ms);
+    out property <duration> base: Theme.reduced ? 0ms : (Theme.fluent ? 250ms : 320ms);
+    out property <duration> slow: Theme.reduced ? 0ms : (Theme.fluent ? 333ms : 450ms);
+    // Shape changes: Material springs back with a slight overshoot; Fluent decelerates.
+    out property <duration> shape: Theme.reduced ? 0ms : (Theme.fluent ? 83ms : 400ms);
     out property <float> press-scale: 0.97;
 }
 

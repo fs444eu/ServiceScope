@@ -1,4 +1,4 @@
-//! Colours and themes, shared by SpecScope, ServiceScope and NLightin.
+//! Colours and themes, shared by Spec64, ServiceScope and NLightin.
 //!
 //! Neutral greys plus one accent: blue #4CC2FF (or the user's colour / monochrome).
 //! The UI never uses hex colours directly: it reads the semantic roles of
@@ -7,7 +7,7 @@
 /// Which set of neutral greys an app uses. ServiceScope's dark theme is a step lighter.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Neutrals {
-    /// SpecScope and NLightin: near-black window, panels one step lighter.
+    /// Spec64 and NLightin: near-black window, panels one step lighter.
     Scope,
     /// ServiceScope: window dark grey, cards one step lighter.
     Service,
@@ -81,12 +81,18 @@ pub struct Accent {
 pub struct Palette {
     pub light: Accent,
     pub dark: Accent,
+    /// The colour the look (look.rs) builds its scheme from.
+    pub seed: String,
+    /// Black-and-white accent.
+    pub mono: bool,
 }
 
 fn mono() -> Palette {
     Palette {
         light: Accent { primary: "#111111".into(), on_primary: "#FFFFFF".into(), text: "#111111".into() },
         dark: Accent { primary: "#FFFFFF".into(), on_primary: "#111111".into(), text: "#FFFFFF".into() },
+        seed: BLUE.into(),
+        mono: true,
     }
 }
 
@@ -138,6 +144,11 @@ pub fn contrast(a: &str, b: &str) -> f64 {
     (hi + 0.05) / (lo + 0.05)
 }
 
+/// `a` moved toward `b` by t (0..1), per sRGB channel.
+pub fn mix_pub(a: &str, b: &str, t: f64) -> String {
+    mix(a, b, t)
+}
+
 fn mix(a: &str, b: &str, t: f64) -> String {
     let (ar, ag, ab) = hex_to_rgb(a);
     let (br, bg, bb) = hex_to_rgb(b);
@@ -167,7 +178,7 @@ pub fn custom_palette(color: &str, set: Neutrals) -> Palette {
         let on = if contrast(&primary, "#FFFFFF") >= contrast(&primary, "#111111") { "#FFFFFF" } else { "#111111" };
         Accent { on_primary: on.into(), text: readable(color, &surfaces, toward, 4.5), primary }
     };
-    Palette { light: make(false, "#000000"), dark: make(true, "#FFFFFF") }
+    Palette { light: make(false, "#000000"), dark: make(true, "#FFFFFF"), seed: color.into(), mono: false }
 }
 
 /// The Windows accent colour (Settings → Personalisation → Colours) as #RRGGBB, or None.
@@ -194,10 +205,11 @@ pub fn windows_accent() -> Option<String> {
     None
 }
 
-/// The colour the "colour" scheme is built from: a #RRGGBB, the Windows accent,
-/// or None for the scheme's blue.
+/// The colour the "colour" scheme is built from: a #RRGGBB, or the system accent (Windows
+/// accent / GTK theme accent) for "" and "windows"; None falls back to the scheme's blue.
 pub fn accent_source(accent_color: &str) -> Option<String> {
-    if accent_color == WINDOWS { windows_accent() } else { valid_hex(accent_color) }
+    // "" (the scheme colour) and "windows" follow the system accent (look.rs).
+    if accent_color.is_empty() || accent_color == WINDOWS { crate::look::system_accent() } else { valid_hex(accent_color) }
 }
 
 /// Settings ("accent", "accent_color") -> palette.
@@ -213,6 +225,14 @@ pub fn palette_for(accent: &str, accent_color: &str, set: Neutrals) -> Palette {
 #[derive(Clone, Debug)]
 pub struct ThemeColors {
     pub dark: bool,
+    /// Fluent (Windows) or Material (Linux) shapes and motion, see look.rs.
+    pub fluent: bool,
+    pub accent_container: String,
+    pub on_accent_container: String,
+    pub selected: String,
+    pub on_selected: String,
+    pub surface_high: String,
+    pub stroke: String,
     pub bg: String,
     pub card: String,
     pub hover: String,
@@ -236,29 +256,37 @@ pub struct ThemeColors {
 
 /// Roles for one mode; this is the only place hex colours meet the UI.
 pub fn theme_colors(palette: &Palette, set: Neutrals, dark: bool) -> ThemeColors {
+    // Surfaces, text and accent come from the platform's look; the status colours stay.
     let n = neutral(set, dark);
-    let a = if dark { &palette.dark } else { &palette.light };
+    let r = crate::look::roles(&palette.seed, dark, palette.mono);
     ThemeColors {
         dark,
-        bg: n.bg.into(),
-        card: n.card.into(),
-        hover: n.hover.into(),
-        fill: n.fill.into(),
-        divider: n.divider.into(),
-        text: n.text.into(),
-        secondary: n.secondary.into(),
-        tertiary: n.tertiary.into(),
-        accent: a.primary.clone(),
-        on_accent: a.on_primary.clone(),
-        accent_text: a.text.clone(),
-        red: n.red.into(),
+        fluent: crate::look::is_fluent(),
+        bg: r.bg,
+        card: r.card,
+        hover: r.hover,
+        fill: r.fill,
+        divider: r.divider,
+        text: r.text,
+        secondary: r.secondary,
+        tertiary: r.tertiary,
+        bar_user: r.accent.clone(),
+        accent: r.accent,
+        on_accent: r.on_accent,
+        accent_text: r.accent_text,
+        accent_container: r.accent_container,
+        on_accent_container: r.on_accent_container,
+        selected: r.selected,
+        on_selected: r.on_selected,
+        surface_high: r.surface_high,
+        stroke: r.stroke,
+        red: r.red,
         orange: n.orange.into(),
         green: n.green.into(),
         bar_system: n.red_bar.into(),
         bar_service: n.orange_bar.into(),
-        bar_user: a.primary.clone(),
-        toast: n.toast.into(),
-        on_toast: n.on_toast.into(),
+        toast: r.toast,
+        on_toast: r.on_toast,
     }
 }
 
@@ -276,6 +304,13 @@ macro_rules! apply_theme_colors {
         let c = $c;
         let col = |h: &str| $crate::palette::color(h);
         t.set_dark(c.dark);
+        t.set_fluent(c.fluent);
+        t.set_accent_container(col(&c.accent_container));
+        t.set_on_accent_container(col(&c.on_accent_container));
+        t.set_selected(col(&c.selected));
+        t.set_on_selected(col(&c.on_selected));
+        t.set_surface_high(col(&c.surface_high));
+        t.set_stroke(col(&c.stroke));
         t.set_bg(col(&c.bg));
         t.set_card(col(&c.card));
         t.set_hover(col(&c.hover));

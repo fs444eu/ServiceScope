@@ -25,6 +25,7 @@ export component SetupWindow inherits Window {
     title: root.window-title;
     icon: root.logo;
     background: Theme.bg;
+    default-font-family: Theme.font;
     default-font-size: 13px;
 
     Rectangle {
@@ -33,7 +34,9 @@ export component SetupWindow inherits Window {
         width: parent.width - 56px;
         height: parent.height - 56px;
         background: Theme.card;
-        border-radius: 8px;
+        border-radius: Theme.r-card;
+        border-width: Theme.fluent ? 1px : 0px;
+        border-color: Theme.divider;
         VerticalLayout {
             padding-left: 28px;
             padding-right: 28px;
@@ -51,8 +54,9 @@ export component SetupWindow inherits Window {
                 }
                 Text {
                     text: root.heading;
-                    font-size: 21px;
-                    font-weight: 600;
+                    font-size: Theme.fluent ? 20px : 24px;
+                    font-weight: Theme.fluent ? 600 : 400;
+                    font-family: Theme.font-display;
                     color: root.error ? Theme.red : Theme.text;
                     wrap: word-wrap;
                     vertical-alignment: center;

@@ -1,6 +1,7 @@
-//! Code shared by SpecScope, ServiceScope, NLightin and their installer (Windows and Linux).
+//! Code shared by Spec64, ServiceScope, NLightin and their installer (Windows and Linux).
 
 pub mod i18n;
+pub mod look;
 pub mod palette;
 pub mod picker;
 #[cfg(windows)]

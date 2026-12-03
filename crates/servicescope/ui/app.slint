@@ -127,7 +127,7 @@ export global Ui {
 // ---------------------------------------------------------------------------
 global Look {
     out property <length> side: 20px;
-    out property <length> card-r: 20px;
+    out property <length> card-r: Theme.fluent ? 8px : 20px;
     public pure function tone(risk: int) -> color {
         return risk == 3 ? Theme.red : (risk == 2 ? Theme.orange : Theme.accent-text);
     }
@@ -152,7 +152,7 @@ component Squircle inherits Rectangle {
     in property <length> size: 40px;
     width: root.size;
     height: root.size;
-    border-radius: root.size * 0.3;
+    border-radius: Theme.fluent ? 4px : root.size * 0.3;
     background: root.tone.with-alpha(0.14);
     Icon {
         name: root.icon;
@@ -169,9 +169,9 @@ component Pill inherits Rectangle {
     in property <color> tint: Theme.accent-text;
     in property <bool> enabled: true;
     callback clicked();
-    height: 44px;
+    height: Theme.fluent ? 36px : 44px;
     min-width: 120px;
-    border-radius: 22px;
+    border-radius: Theme.fluent ? 4px : 22px;
     background: root.filled ? (ta.pressed ? Theme.accent.darker(0.15) : (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)) : (ta.pressed ? Theme.hover : (ta.has-hover ? Theme.hover : Theme.fill));
     opacity: root.enabled ? 1 : 0.38;
     animate background { duration: Motion.fast; }
@@ -197,7 +197,7 @@ component PillChip inherits Rectangle {
     in property <bool> on;
     callback clicked();
     height: 34px;
-    border-radius: 17px;
+    border-radius: Theme.fluent ? 4px : 17px;
     background: root.on ? Theme.accent.with-alpha(0.14) : (ta.has-hover ? Theme.hover : Theme.fill);
     animate background { duration: Motion.fast; }
     HorizontalLayout {
@@ -219,8 +219,8 @@ component PillChip inherits Rectangle {
 
 // App bar icon button with a tooltip.
 component BarButton inherits ToolButton {
-    size: 40px;
-    radius: 20px;
+    size: Theme.fluent ? 36px : 40px;
+    radius: Theme.fluent ? 4px : 20px;
     icon-size: 22px;
 }
 
@@ -228,7 +228,7 @@ component BarButton inherits ToolButton {
 component InfoRows inherits Rectangle {
     in property <[InfoRow]> rows;
     background: Theme.bg;
-    border-radius: 16px;
+    border-radius: Theme.r-card;
     VerticalLayout {
         for r[i] in root.rows: VerticalLayout {
             HorizontalLayout {
@@ -305,7 +305,7 @@ component Divider inherits Rectangle {
 // Theme, accent, language and notifications (settings sheet and OOBE).
 component Preferences inherits Rectangle {
     background: Theme.bg;
-    border-radius: 16px;
+    border-radius: Theme.r-card;
     VerticalLayout {
         PrefRow {
             title: T.s("theme");
@@ -401,7 +401,7 @@ component Sheet inherits Rectangle {
         y: root.up ? root.height - self.h : root.height + 28px;
         animate y { duration: Motion.base; easing: cubic-bezier(0.2, 0, 0, 1); }
         background: Theme.card;
-        border-radius: 28px;
+        border-radius: Theme.r-dialog;
         drop-shadow-blur: 24px;
         drop-shadow-color: #00000055;
         TouchArea { }
@@ -673,6 +673,7 @@ export component AppWindow inherits Window {
     min-width: 760px;
     min-height: 600px;
     background: Theme.bg;
+    default-font-family: Theme.font;
     default-font-size: 14px;
     forward-focus: keys;
 
@@ -840,7 +841,7 @@ export component AppWindow inherits Window {
                                     for t in Ui.tiers: Rectangle {
                                         property <bool> selected: Ui.account-filter == t.key;
                                         height: 30px;
-                                        border-radius: 12px;
+                                        border-radius: Theme.fluent ? 4px : 12px;
                                         background: self.selected ? Theme.fill : (lta.has-hover ? Theme.hover : transparent);
                                         HorizontalLayout {
                                             padding-left: 10px;
@@ -912,8 +913,8 @@ export component AppWindow inherits Window {
                         }
                         // search
                         search := Field {
-                            height: 44px;
-                            radius: 22px;
+                            height: Theme.fluent ? 36px : 44px;
+                            radius: Theme.fluent ? 4px : 22px;
                             pad-h: 16px;
                             font-size: 15px;
                             prefix-icon: "search";
@@ -967,7 +968,7 @@ export component AppWindow inherits Window {
                         // list header (collapses the list)
                         Rectangle {
                             height: 32px;
-                            border-radius: 12px;
+                            border-radius: Theme.fluent ? 4px : 12px;
                             background: hta.has-hover ? Theme.text.with-alpha(0.04) : transparent;
                             HorizontalLayout {
                                 padding-left: 8px;
@@ -1182,7 +1183,7 @@ export component AppWindow inherits Window {
     Toast {
         area-w: root.width;
         area-h: root.height;
-        radius: 22px;
+        radius: Theme.fluent ? 8px : 22px;
         centered: true;
         font-size: 14px;
         text: Ui.toast-text;
